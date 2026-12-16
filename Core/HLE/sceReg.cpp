@@ -1826,3 +1826,25 @@ const HLEFunction sceReg[] = {
 void Register_sceReg() {
 	RegisterHLEModule("sceReg", ARRAY_SIZE(sceReg), sceReg);
 }
+
+// Firmware 6.60 NIDs, matched to JPCSP's sceReg annotations.
+// sceUtility_Driver uses these exports when opening network settings.
+const HLEFunction sceReg_driver[] = {
+	{ 0xDBA46704, &WrapI_UIU<sceRegOpenRegistry>, "sceRegOpenRegistry", 'i', "xix" },
+	{ 0x49D77D65, &WrapI_I<sceRegCloseRegistry>, "sceRegCloseRegistry", 'i', "i" },
+	{ 0x4F471457, &WrapI_ICIU<sceRegOpenCategory>, "sceRegOpenCategory", 'i', "isix" },
+	{ 0xFC742751, &WrapI_I<sceRegCloseCategory>, "sceRegCloseCategory", 'i', "i" },
+	{ 0x5FD4764A, &WrapI_I<sceRegFlushRegistry>, "sceRegFlushRegistry", 'i', "i" },
+	{ 0xD743A608, &WrapI_I<sceRegFlushCategory>, "sceRegFlushCategory", 'i', "i" },
+	{ 0x3B6CA1E6, &WrapI_ICIU<sceRegCreateKey>, "sceRegCreateKey", 'i', "isix" },
+	{ 0x49C70163, &WrapI_ICUU<sceRegSetKeyValue>, "sceRegSetKeyValue", 'i', "isxx" },
+	{ 0x9980519F, &WrapI_ICUUU<sceRegGetKeyInfo>, "sceRegGetKeyInfo", 'i', "isxxx" },
+	{ 0xF4A3E396, &WrapI_IIUU<sceRegGetKeyValue>, "sceRegGetKeyValue", 'i', "iixx" },
+	{ 0xF2619407, &WrapI_ICUU<sceRegGetKeyInfoByName>, "sceRegGetKeyInfoByName", 'i', "isxx" },
+	{ 0x38415B9F, &WrapI_ICUU<sceRegGetKeyValueByName>, "sceRegGetKeyValueByName", 'i', "isxx" },
+	{ 0x61DB9D06, &WrapI_IC<sceRegRemoveCategory>, "sceRegRemoveCategory", 'i', "is" },
+};
+
+void Register_sceReg_driver() {
+	RegisterHLEModule("sceReg_driver", ARRAY_SIZE(sceReg_driver), sceReg_driver);
+}
