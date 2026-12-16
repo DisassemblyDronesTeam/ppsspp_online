@@ -2,4 +2,6 @@ Win32
 x64
 ARM64
 ARM
+!libpng17/arm/
+!libdeflate/lib/arm/
 SDL3
