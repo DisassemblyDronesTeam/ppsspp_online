@@ -3,7 +3,7 @@ name: Build
 on:
   push:
     branches:
-    - master
+    - main
     # For testing.
     - actions
     tags:
