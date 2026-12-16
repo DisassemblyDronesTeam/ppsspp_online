@@ -1,11 +1,14 @@
 #include <map>
 #include <deque>
 #include <algorithm>
+#include <iterator>
+#include <vector>
 #include "Core/HLE/sceReg.h"
 #include "Core/HLE/HLE.h"
 #include "Core/HLE/FunctionWrappers.h"
 #include "Core/HLE/ErrorCodes.h"
 #include "Core/HLE/sceUtility.h"
+#include "Core/HLE/sceNet.h"
 #include "Common/Serialize/Serializer.h"
 #include "Common/Serialize/SerializeMap.h"
 #include "Common/StringUtils.h"
@@ -889,6 +892,23 @@ static const KeyValue tree_CONFIG_NETWORK_INFRASTRUCTURE_0[] = {
 	{ "wifisvc_config", ValueType::INT, "", (int)0x0 },  // decimal: 0
 };
 
+// The host-backed profile advertised by sceUtilityCheckNetParam(1).
+// Keep the firmware's profile 0 template separate from this connection.
+static const std::vector<KeyValue> hostNetworkProfile = []() {
+	std::vector<KeyValue> profile(std::begin(tree_CONFIG_NETWORK_INFRASTRUCTURE_0), std::end(tree_CONFIG_NETWORK_INFRASTRUCTURE_0));
+	static const std::string name = std::string(defaultNetConfigName) + "1";
+	for (auto &kv : profile) {
+		if (kv.name == "cnf_name") {
+			kv.strValue = name.c_str();
+			kv.intValue = (int)name.size() + 1;
+		} else if (kv.name == "ssid") {
+			kv.strValue = defaultNetSSID;
+			kv.intValue = (int)strlen(defaultNetSSID) + 1;
+		}
+	}
+	return profile;
+}();
+
 // Dump of /CONFIG/NETWORK/INFRASTRUCTURE
 static const KeyValue tree_CONFIG_NETWORK_INFRASTRUCTURE[] = {
 	{ "latest_id", ValueType::INT, "", (int)0x0 },  // decimal: 0
@@ -897,6 +917,7 @@ static const KeyValue tree_CONFIG_NETWORK_INFRASTRUCTURE[] = {
 	{ "wifisvc_setting", ValueType::INT, "", (int)0x0 },  // decimal: 0
 	{ "btdun_warnings_check", ValueType::INT, "", (int)0x0 },  // decimal: 0
 	{ "0", ValueType::DIR, "", ARRAY_SIZE(tree_CONFIG_NETWORK_INFRASTRUCTURE_0), tree_CONFIG_NETWORK_INFRASTRUCTURE_0 },
+	{ "1", ValueType::DIR, "", (int)hostNetworkProfile.size(), hostNetworkProfile.data() },
 };
 
 // Dump of /CONFIG/NETWORK/GO_MESSENGER

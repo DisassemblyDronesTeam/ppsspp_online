@@ -22,3 +22,13 @@ calls the unimplemented `sceHttpsEnableOption`; HTTPS remains unverified.
 Existing registry HLE has limitations on writes and network-profile contents,
 which firmware may reach after these imports resolve. No PSP hardware behavior
 is claimed by this change.
+
+The next reproduction reaches `sceUtilityCheckNetParam(1)` successfully at
+56:35:012, then fails opening `/CONFIG/NETWORK/INFRASTRUCTURE/1` with
+`SCE_REG_ERROR_CATEGORY_NOT_FOUND`. XMB displays `80110601`. The registry now
+exposes profile 1 with the existing profile schema, the host connection's name
+and SSID, and automatic address/DNS settings. Profile 0 remains the firmware
+template. This fixes the missing category; connection setup and actual traffic
+still require runtime validation. Existing utility parameters still contain
+legacy static-IP/WEP defaults and need reconciliation before claiming complete
+profile consistency.
