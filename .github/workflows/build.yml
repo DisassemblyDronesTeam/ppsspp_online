@@ -13,7 +13,7 @@ jobs:
   build-windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@main
+      - uses: actions/checkout@v4
         with:
           submodules: recursive
 
@@ -21,31 +21,33 @@ jobs:
         shell: bash
         run: git submodule update --init --recursive || true
 
-      - name: Configure CMake
-        shell: bash
-        run: |
-          mkdir -p build
-          cd build
-          cmake .. -G "Visual Studio 17 2022" -DCMAKE_BUILD_TYPE=${BUILD_CONFIGURATION} -A x64
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@v2
 
-      - name: Create git-version.cpp for Windows
+      - name: Create git-version.cpp
+        shell: pwsh
         run: |
-          GIT_VERSION="v1.20-custom"
-          echo "const char *PPSSPP_GIT_VERSION = \"$GIT_VERSION\"" > git-version.cpp
-          echo "#define PPSSPP_GIT_VERSION_NO_UPDATE 1" >> git-version.cpp
+          $gitVersion = "v1.20-custom"
+          @"
+          const char *PPSSPP_GIT_VERSION = "$gitVersion";
+          #define PPSSPP_GIT_VERSION_NO_UPDATE 1
+          "@ | Set-Content -Path git-version.cpp -Encoding ascii
 
       - name: Build Windows
-        run: msbuild /m /p:TrackFileAccess=false /p:Configuration=${BUILD_CONFIGURATION} /p:Platform=x64 Windows/PPSSPP.sln
+        run: msbuild /m /p:TrackFileAccess=false /p:Configuration=${{ env.BUILD_CONFIGURATION }} /p:Platform=x64 Windows/PPSSPP.sln
 
       - name: Package build
+        shell: pwsh
         run: |
-          mkdir ppsspp
-          cp PPSSPP*.exe ppsspp/
-          cp Windows/*.bat ppsspp/
-          cp -r assets ppsspp/assets
+          New-Item -ItemType Directory -Force -Path ppsspp | Out-Null
+          Copy-Item -Path "Windows/x64/${{ env.BUILD_CONFIGURATION }}/PPSSPPWindows64.exe" -Destination ppsspp/ -ErrorAction SilentlyContinue
+          Copy-Item -Path "Windows/x64/${{ env.BUILD_CONFIGURATION }}/PPSSPPWindows.exe" -Destination ppsspp/ -ErrorAction SilentlyContinue
+          Copy-Item -Path "Windows/x64/${{ env.BUILD_CONFIGURATION }}/*.exe" -Destination ppsspp/ -ErrorAction SilentlyContinue
+          Copy-Item -Path "Windows/*.bat" -Destination ppsspp/ -ErrorAction SilentlyContinue
+          Copy-Item -Path "assets" -Destination "ppsspp/assets" -Recurse -Force
 
       - name: Upload build
         uses: actions/upload-artifact@v4
         with:
-          name: Windows x64 build
+          name: Windows-x64-build
           path: ppsspp/
