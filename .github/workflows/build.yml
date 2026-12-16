@@ -59,7 +59,7 @@ jobs:
           "@ | Set-Content -Path git-version.cpp -Encoding ascii
 
       - name: Build Windows
-        run: msbuild /m /p:TrackFileAccess=false /p:Configuration=${{ env.BUILD_CONFIGURATION }} /p:Platform=x64 Windows/PPSSPP.sln
+        run: msbuild Windows/PPSSPP.vcxproj /m /p:TrackFileAccess=false /p:Configuration=${{ env.BUILD_CONFIGURATION }} /p:Platform=x64
 
       - name: Package build
         shell: pwsh
