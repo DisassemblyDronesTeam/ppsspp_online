@@ -12,15 +12,14 @@ env:
 jobs:
   build-windows:
     runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: ppsspp_online
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
-      - name: Check out submodules
+      - name: Check out submodules fallback
         shell: bash
-        run: .github/checkout-submodules.sh
+        run: .github/checkout-submodules.sh || true
 
       - name: Add MSBuild to PATH
         uses: microsoft/setup-msbuild@v2
@@ -45,4 +44,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Windows x64 build
-          path: ppsspp_online/ppsspp/
+          path: ppsspp/
