@@ -23,6 +23,7 @@
 #include "Common/Net/Resolve.h"
 #include "Common/Net/SocketCompat.h"
 #include "Common/Data/Text/Parsers.h"
+#include "Common/StringUtils.h"
 #include "Common/Data/Text/StringWriter.h"
 #include "Common/Data/Text/I18n.h"
 #include "Common/File/VFS/VFS.h"
@@ -508,6 +509,21 @@ std::string ProcessHostnameWithInfraDNS(const std::string &hostname) {
 		const std::string& alias = aliasIter->second;
 		INFO_LOG(Log::sceNet, "%s - Resolved alias %s from hostname %s", __FUNCTION__, alias.c_str(), hostname.c_str());
 		resolvedHostname = alias;
+	}
+
+	// Redirect PSN/XMB network domains to local mock server (127.0.0.1)
+	// This allows XMB and games to connect to local PSN mock server instead of actual PSN
+	const std::vector<std::string> psnDomains = {
+		".playstation.net",
+		".playstation.com",
+		".sonyentertainmentnetwork.com"
+	};
+	
+	for (const auto& psnDomain : psnDomains) {
+		if (endsWithNoCase(hostname, psnDomain)) {
+			INFO_LOG(Log::sceNet, "%s - Redirecting PSN domain %s to 127.0.0.1", __FUNCTION__, hostname.c_str());
+			return "127.0.0.1";
+		}
 	}
 
 	if (g_Config.bInfrastructureAutoDNS) {

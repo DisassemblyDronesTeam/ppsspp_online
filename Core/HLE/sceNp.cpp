@@ -279,15 +279,29 @@ static int sceNpGetUserProfile(u32 profilePtr)
 	if (!profile.IsValid())
 		return hleLogError(Log::sceNet, SCE_NP_ERROR_INVALID_ARGUMENT, "invalid arg");
 
-	profile.FillWithZero();
-	strncpy(profile->userId.handle.data, npOnlineId.c_str(), sizeof(profile->userId.handle.data));
-	truncate_cpy(profile->icon.data, sizeof(profile->icon.data), npAvatarUrl);
+	// Return mock profile data when signed in to PSN
+	if (npSigninState >= NP_SIGNIN_STATUS_SIGNED_IN) {
+		profile.FillWithZero();
+		strncpy(profile->userId.handle.data, npOnlineId.c_str(), sizeof(profile->userId.handle.data));
+		// Use mock avatar URL
+		truncate_cpy(profile->icon.data, sizeof(profile->icon.data), npAvatarUrl);
 
-	INFO_LOG(Log::sceNet, "%s - Online ID: %s", __FUNCTION__, profile->userId.handle.data);
-	std::string datahex;
-	DataToHexString(profile->userId.opt, sizeof(profile->userId.opt), &datahex);
-	INFO_LOG(Log::sceNet, "%s - Options?: %s", __FUNCTION__, datahex.c_str());
-	INFO_LOG(Log::sceNet, "%s - Avatar URL: %s", __FUNCTION__, profile->icon.data);
+		INFO_LOG(Log::sceNet, "%s - Online ID: %s", __FUNCTION__, profile->userId.handle.data);
+		std::string datahex;
+		DataToHexString(profile->userId.opt, sizeof(profile->userId.opt), &datahex);
+		INFO_LOG(Log::sceNet, "%s - Options?: %s", __FUNCTION__, datahex.c_str());
+		INFO_LOG(Log::sceNet, "%s - Avatar URL: %s", __FUNCTION__, profile->icon.data);
+	} else {
+		profile.FillWithZero();
+		strncpy(profile->userId.handle.data, npOnlineId.c_str(), sizeof(profile->userId.handle.data));
+		truncate_cpy(profile->icon.data, sizeof(profile->icon.data), npAvatarUrl);
+
+		INFO_LOG(Log::sceNet, "%s - Online ID: %s", __FUNCTION__, profile->userId.handle.data);
+		std::string datahex;
+		DataToHexString(profile->userId.opt, sizeof(profile->userId.opt), &datahex);
+		INFO_LOG(Log::sceNet, "%s - Options?: %s", __FUNCTION__, datahex.c_str());
+		INFO_LOG(Log::sceNet, "%s - Avatar URL: %s", __FUNCTION__, profile->icon.data);
+	}
 
 	profile.NotifyWrite("NpGetUserProfile");
 
@@ -372,6 +386,11 @@ int sceNpAuthCreateStartRequest(u32 paramAddr) {
 	INFO_LOG(Log::sceNet, "%s - Entitlement ID: %s", __FUNCTION__, guestString(params.entitlementIdAddr));
 	INFO_LOG(Log::sceNet, "%s - Consumed Count: %d", __FUNCTION__, params.consumedCount);
 	INFO_LOG(Log::sceNet, "%s - Cookie (size = %d): %s", __FUNCTION__, params.cookieSize, guestString(params.cookieAddr));
+
+	// Simulate PSN authentication status.
+	// With DNS redirection to 127.0.0.1, any NP auth requests will hit the local mock server.
+	// We mark authentication as signed in to avoid error 0x80433060.
+	npSigninState = NP_SIGNIN_STATUS_SIGNED_IN;
 
 	u32 retval = 0;
 	if (params.size >= 32 && params.ticketCbAddr != 0) {

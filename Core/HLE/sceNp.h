@@ -422,6 +422,7 @@ struct SceNpAuthMemoryStat {
 #define NP_SIGNIN_STATUS_SUCCESS	1
 #define NP_SIGNIN_STATUS_CANCELED	2
 #define NP_SIGNIN_STATUS_FAILED		3 // ERROR/ABORTED/SIGNEDOUT?
+#define NP_SIGNIN_STATUS_SIGNED_IN	4 // Signed in to PSN
 
 // Used by PSPNpSigninDialog.cpp
 extern int npSigninState;

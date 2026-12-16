@@ -1,0 +1,3 @@
+# PSN Mock Server dependencies
+# Standard library only - no external packages required
+# Flask is optional but available if needed

@@ -1477,6 +1477,8 @@ static constexpr ConfigSetting networkSettings[] = {
 		.Label(I18NCat::NETWORKING, "Allow speed control while connected (not recommended)"),
 	ConfigSetting("DontDownloadInfraJson", SETTING(g_Config, bDontDownloadInfraJson), false, CfgFlag::DONT_SAVE)
 		.Label(I18NCat::DEVELOPER, "Don't download infra-dns.json"),
+	ConfigSetting("SkipSSLVerification", SETTING(g_Config, bSkipSSLCertificateVerification), false, CfgFlag::PER_GAME)
+		.Label(I18NCat::NETWORKING, "Skip SSL certificate verification (for self-signed certs)"),
 	ConfigSetting("proAdhocServerList", SETTING(g_Config, vCustomAdhocServerList), &emptyList, CfgFlag::DEFAULT),  // Customizable server list.
 	ConfigSetting("RelayAdhocServerList", SETTING(g_Config, vCustomAdhocServerListWithRelay), &emptyList, CfgFlag::DEFAULT),  // Customizable server list.
 	ConfigSetting("AdhocServerListUrl", SETTING(g_Config, sAdhocServerListUrl), "http://metadata.ppsspp.org/adhoc-servers.json", CfgFlag::DEFAULT),  // URL for the server list. Can be set to a local path too.

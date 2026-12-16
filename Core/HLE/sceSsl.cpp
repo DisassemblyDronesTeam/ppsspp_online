@@ -23,14 +23,19 @@
 #include "Core/MemMap.h"
 #include "Core/HLE/sceSsl.h"
 
+#include "Core/Config.h"
+
 static bool isSslInit;
 static u32 maxMemSize;
 static u32 currentMemSize;
+static bool skipSSLVerification = false;
 
 void __SslInit() {
 	isSslInit = 0;
 	maxMemSize = 0;
 	currentMemSize = 0;
+	// Load SSL verification skip setting from config
+	skipSSLVerification = g_Config.bSkipSSLCertificateVerification;
 }
 
 void __SslDoState(PointerWrap &p) {
