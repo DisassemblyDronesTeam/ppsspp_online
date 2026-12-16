@@ -19,7 +19,32 @@ jobs:
 
       - name: Initialize submodules
         shell: bash
-        run: git submodule update --init --recursive || true
+        run: |
+          git submodule sync --recursive || true
+          git submodule update --init --recursive || true
+          python - <<'PY'
+          import configparser, os, subprocess
+          cp = configparser.ConfigParser()
+          cp.read('.gitmodules')
+          for sec in cp.sections():
+              path = cp[sec].get('path')
+              url = cp[sec].get('url')
+              branch = cp[sec].get('branch')
+              if not path or not url:
+                  continue
+              if os.path.isdir(path) and os.listdir(path):
+                  continue
+              os.makedirs(path, exist_ok=True)
+              cmd = ['git', 'clone']
+              if branch:
+                  cmd += ['--branch', branch]
+              cmd += ['--depth', '1', '--recursive', url, path]
+              print('Cloning', url, '->', path)
+              r = subprocess.run(cmd)
+              if r.returncode != 0:
+                  print('Retrying without depth/branch constraints:', path)
+                  subprocess.run(['git', 'clone', url, path], check=False)
+          PY
 
       - name: Add MSBuild to PATH
         uses: microsoft/setup-msbuild@v2
