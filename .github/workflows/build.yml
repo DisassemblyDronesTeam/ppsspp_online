@@ -39,12 +39,13 @@ jobs:
       - name: Package build
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path ppsspp | Out-Null
-          Copy-Item -Path "Windows/x64/${{ env.BUILD_CONFIGURATION }}/PPSSPPWindows64.exe" -Destination ppsspp/ -ErrorAction SilentlyContinue
-          Copy-Item -Path "Windows/x64/${{ env.BUILD_CONFIGURATION }}/PPSSPPWindows.exe" -Destination ppsspp/ -ErrorAction SilentlyContinue
-          Copy-Item -Path "Windows/x64/${{ env.BUILD_CONFIGURATION }}/*.exe" -Destination ppsspp/ -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path ppsspp/assets | Out-Null
+          $exe = Get-ChildItem -Path . -Filter "PPSSPP*.exe" -File -ErrorAction SilentlyContinue
+          if (-not $exe) { $exe = Get-ChildItem -Path "Windows/x64/${{ env.BUILD_CONFIGURATION }}" -Filter "*.exe" -File -ErrorAction SilentlyContinue }
+          if (-not $exe) { throw "No PPSSPP executable found after build" }
+          $exe | Copy-Item -Destination ppsspp/
           Copy-Item -Path "Windows/*.bat" -Destination ppsspp/ -ErrorAction SilentlyContinue
-          Copy-Item -Path "assets" -Destination "ppsspp/assets" -Recurse -Force
+          Copy-Item -Path "assets/*" -Destination "ppsspp/assets" -Recurse -Force
 
       - name: Upload build
         uses: actions/upload-artifact@v4
