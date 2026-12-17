@@ -1702,10 +1702,14 @@ int sceRegSetKeyValue(int catHandle, const char *name, u32 bufAddr, u32 size) {
 		return hleLogInfo(Log::sceReg, 0, "set %s/%s to %d", path.c_str(), name, value.intValue);
 	} else if (Memory::IsValidRange(bufAddr, size)) {
 		const char *str = (const char *)Memory::GetPointerUnchecked(bufAddr);
-		value.str.assign(str, size);
-		// Match the static dump convention: STR lengths include the null terminator.
-		if (type == ValueType::STR && !value.str.empty() && value.str.back() != '\0') {
+		if (type == ValueType::STR) {
+			// VSH writes strings from fixed-size buffers. Bytes after the first NUL
+			// are padding, and must not inflate the size returned by GetKeyInfo.
+			const char *end = (const char *)memchr(str, '\0', size);
+			value.str.assign(str, end ? static_cast<size_t>(end - str) : size);
 			value.str.push_back('\0');
+		} else {
+			value.str.assign(str, size);
 		}
 		value.intValue = (int)value.str.size();
 		if (configRef && type == ValueType::STR) {
