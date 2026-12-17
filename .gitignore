@@ -40,7 +40,10 @@ PPSSPPDebug64.exe.manifest
 PPSSPPDebug.exe.manifest
 PPSSPPDebugARM64.exe.manifest
 PPSSPPDebugARM.exe.manifest
-assets/flash0
+assets/flash0/*
+!assets/flash0/font/
+assets/flash0/font/*
+!assets/flash0/font/*.pgf
 assets/flash1
 assets/flash2
 assets/flash3

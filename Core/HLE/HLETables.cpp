@@ -266,6 +266,19 @@ static const struct {
 	const char *module;
 	u32 nids[9];  // 6.60-6.61, 6.30-6.39, 6.00-6.20, 5.01-5.55, 3.95-4.05, 3.80-3.90, 3.71-3.73, 2.80-3.52, 1.50
 } hleKernelNids[] = {
+	// Registry NID pairs from JPCSP's sceReg annotations (1.50 and 6.60).
+	{ "sceReg_driver", { 0xDBA46704, 0, 0, 0, 0, 0, 0, 0, 0x92E41280 } },  // sceRegOpenRegistry
+	{ "sceReg_driver", { 0x49D77D65, 0, 0, 0, 0, 0, 0, 0, 0xFA8A5739 } },  // sceRegCloseRegistry
+	{ "sceReg_driver", { 0x4F471457, 0, 0, 0, 0, 0, 0, 0, 0x1D8A762E } },  // sceRegOpenCategory
+	{ "sceReg_driver", { 0xFC742751, 0, 0, 0, 0, 0, 0, 0, 0x0CAE832B } },  // sceRegCloseCategory
+	{ "sceReg_driver", { 0x5FD4764A, 0, 0, 0, 0, 0, 0, 0, 0x39461B4D } },  // sceRegFlushRegistry
+	{ "sceReg_driver", { 0xD743A608, 0, 0, 0, 0, 0, 0, 0, 0x0D69BF40 } },  // sceRegFlushCategory
+	{ "sceReg_driver", { 0x3B6CA1E6, 0, 0, 0, 0, 0, 0, 0, 0x57641A81 } },  // sceRegCreateKey
+	{ "sceReg_driver", { 0x49C70163, 0, 0, 0, 0, 0, 0, 0, 0x17768E14 } },  // sceRegSetKeyValue
+	{ "sceReg_driver", { 0xF4A3E396, 0, 0, 0, 0, 0, 0, 0, 0x28A8E98A } },  // sceRegGetKeyValue
+	{ "sceReg_driver", { 0xF2619407, 0, 0, 0, 0, 0, 0, 0, 0xC5768D02 } },  // sceRegGetKeyInfoByName
+	{ "sceReg_driver", { 0x38415B9F, 0, 0, 0, 0, 0, 0, 0, 0x30BE0259 } },  // sceRegGetKeyValueByName
+	{ "sceReg_driver", { 0x61DB9D06, 0, 0, 0, 0, 0, 0, 0, 0x4CA16893 } },  // sceRegRemoveCategory
 	{ "LoadCoreForKernel",  { 0xF6B1BF0F, 0,          0,          0,          0,          0,          0,          0,          0xCF8A41B1 } },  // sceKernelFindModuleByName
 	{ "ModuleMgrForKernel", { 0xE5D6087B, 0,          0,          0,          0,          0,          0,          0,          0xD1FF982A } },  // sceKernelStopModule
 	{ "SysMemForKernel",    { 0x7158CE7E, 0,          0,          0,          0,          0,          0,          0,          0x237DBD4F } },  // sceKernelAllocPartitionMemory
@@ -467,6 +480,7 @@ void RegisterAllModules() {
 	Register_ArkCtrl();
 	Register_SystemCtrlHardware();
 	Register_sceSuspendForKernel();
+	Register_sceReg_driver();
 
 	// Not ready to enable this due to apparent softlocks in Patapon 3.
 	// Register_sceNpMatching2();
