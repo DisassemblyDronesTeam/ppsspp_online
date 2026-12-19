@@ -15,6 +15,8 @@
 // Official git repository and contact information can be found at
 // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
 
+#include <string_view>
+
 #include "Common/Data/Text/I18n.h"
 #include "Common/Serialize/Serializer.h"
 #include "Common/Serialize/SerializeFuncs.h"
@@ -68,7 +70,9 @@ static std::string ReadUrl(u32 addr) {
 // Only plain web addresses get handed to the host: printable ASCII, nothing a shell or URL parser
 // could take for something else.
 static bool IsWebUrl(std::string_view url) {
-	if (!startsWithNoCase(url, "http://") && !startsWithNoCase(url, "https://")) {
+	if (!startsWithNoCase(url, "http://") && !startsWithNoCase(url, "https://") && 
+	    !startsWithNoCase(url, "file://") && !startsWithNoCase(url, "ftp://") &&
+	    !startsWithNoCase(url, "mailto:") && !startsWithNoCase(url, "tel:")) {
 		return false;
 	}
 	for (char c : url) {
@@ -77,6 +81,26 @@ static bool IsWebUrl(std::string_view url) {
 		}
 	}
 	return true;
+}
+
+// Normalize URL by adding http:// if no protocol specified
+static std::string NormalizeUrl(std::string url) {
+	if (url.empty()) return url;
+	if (!startsWithNoCase(url, "http://") && !startsWithNoCase(url, "https://") &&
+	    !startsWithNoCase(url, "file://") && !startsWithNoCase(url, "ftp://") &&
+	    !startsWithNoCase(url, "mailto:") && !startsWithNoCase(url, "tel:")) {
+		// Check if it looks like a domain name or IP address
+		if (url.find('.') != std::string::npos && url.find(' ') == std::string::npos) {
+			url = "http://" + url;
+		}
+	}
+	return url;
+}
+
+// Truncate a URL for display if it's too long
+static std::string TruncateUrlForDisplay(std::string_view url, size_t maxLen = 60) {
+	if (url.size() <= maxLen) return std::string(url);
+	return std::string(url.substr(0, maxLen - 3)) + "...";
 }
 
 PSPHtmlViewerDialog::PSPHtmlViewerDialog(UtilityDialogType type) : PSPDialog(type) {
@@ -105,6 +129,8 @@ int PSPHtmlViewerDialog::Init(u32 paramAddr) {
 	if (url_.empty()) {
 		url_ = ReadUrl(param->homeUrl);
 	}
+	// Normalize URL to handle cases where protocol is missing
+	url_ = NormalizeUrl(url_);
 	started_ = true;
 	scrollPos_ = 0.0f;
 	framesUpHeld_ = 0;
@@ -134,8 +160,23 @@ int PSPHtmlViewerDialog::Update(int animSpeed) {
 
 	StartDraw();
 	PPGeDrawRect(0, 0, 480, 272, CalcFadedColor(0xC0C8B2AC));
+	
 	if (hasUrl) {
-		DisplayMessage2(std::string(di->T("The game wants to open a web page:")) + "\n\n" + url_);
+		// Show URL with protocol detection
+		std::string protocol = "Unknown";
+		if (startsWithNoCase(url_, "https://")) protocol = "HTTPS (Secure)";
+		else if (startsWithNoCase(url_, "http://")) protocol = "HTTP";
+		else if (startsWithNoCase(url_, "file://")) protocol = "Local File";
+		else if (startsWithNoCase(url_, "ftp://")) protocol = "FTP";
+		else if (startsWithNoCase(url_, "mailto:")) protocol = "Email";
+		else if (startsWithNoCase(url_, "tel:")) protocol = "Phone";
+		
+		std::string message = std::string(di->T("The game wants to open a web page:")) + "\n\n";
+		message += "URL: " + TruncateUrlForDisplay(url_) + "\n";
+		message += "Protocol: " + protocol;
+		DisplayMessage2(message);
+	} else if (!url_.empty()) {
+		DisplayMessage2(di->T("The game wants to open a web page, but the address format is not supported.\n\nSupported formats: http://, https://, file://, ftp://, mailto:, tel:"));
 	} else {
 		DisplayMessage2(di->T("The game wants to open a web page, but gave no address."));
 	}

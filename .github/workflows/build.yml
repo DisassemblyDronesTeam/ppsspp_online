@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - Beta
   workflow_dispatch:
 
 env:

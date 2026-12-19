@@ -65,6 +65,7 @@ int PSPNpSigninDialog::Init(u32 paramAddr) {
 	//npSigninResult = -1;
 	startTime = (u64)(time_now_d() * 1000000.0);
 	step = 0;
+	npAuthRequestId = 0;
 
 	StartFade(true);
 	return 0;
@@ -99,7 +100,6 @@ int PSPNpSigninDialog::Update(int animSpeed) {
 
 	UpdateButtons();
 	UpdateCommon();
-	auto err = GetI18NCategory(I18NCat::ERRORS);
 	u64 now = (u64)(time_now_d() * 1000000.0);
 	
 	if (request.npSigninStatus == NP_SIGNIN_STATUS_NONE) {
@@ -111,21 +111,20 @@ int PSPNpSigninDialog::Update(int animSpeed) {
 		DrawBanner();
 		DrawIndicator();
 
-		// TODO: Not sure what should happen here.. may be something like this https://pastebin.com/1eW48zBb ? but we can do test on Open DNAS Server later https://dnas.hashsploit.net/us-gw/
-		// DNAS dialog
-		if (step >= 2 && now - startTime > NP_RUNNING_DELAY_US) {
+		// DNAS dialog (step 3+)
+		if (step >= 3 && now - startTime > NP_RUNNING_DELAY_US) {
 			DrawLogo();
 			DisplayMessage2(di->T("PleaseWait", "Please wait..."));
 			step++;
 		}
-		// Signin dialog
+		// Signin dialog (steps 0-2)
 		else {
 			// Skipping the Select Connection screen since we only have 1 fake profile
 			DisplayMessage2(di->T("SigninPleaseWait", "Signing in...\nPlease wait."));
 		}
 		DisplayButtons(DS_BUTTON_CANCEL, di->T("Cancel"));
 		
-		if (step >= 2 && now - startTime > NP_RUNNING_DELAY_US*2) {
+		if (step >= 3 && now - startTime > NP_RUNNING_DELAY_US*2) {
 			if (pendingStatus != SCE_UTILITY_STATUS_FINISHED) {
 				StartFade(false);
 				ChangeStatus(SCE_UTILITY_STATUS_FINISHED, NP_SHUTDOWN_DELAY_US);
@@ -133,27 +132,88 @@ int PSPNpSigninDialog::Update(int animSpeed) {
 			}
 		}
 
-		else if (step == 1 && now - startTime > NP_RUNNING_DELAY_US) {
+		else if (step == 2 && now - startTime > NP_RUNNING_DELAY_US) {
 			// Switch to the next message (with DNAS logo)
 			StartFade(true);
 			step++;
 		}
 
 		else if (step == 0) {
-			/*if (npAuthResult < 0 && request.NpSigninData.IsValid()) {
-				npAuthResult = sceNpAuthCreateStartRequest(request.NpSigninData->paramAddr);
-			}*/
+			// Initialize NP Auth and create start request
+			if (npAuthRequestId == 0) {
+				SceNpAuthRequestParameter params = {};
+				params.size = sizeof(SceNpAuthRequestParameter);
+				params.version.major = 2;
+				params.version.minor = 1;
+				params.serviceIdAddr = 0;
+				params.cookieAddr = 0;
+				params.cookieSize = 0;
+				params.entitlementIdAddr = 0;
+				params.consumedCount = 0;
+				params.ticketCbAddr = 0;
+				params.cbArgAddr = 0;
+				
+				// Allocate memory for the params struct
+				u32 paramAddr = userMemory.Alloc(sizeof(SceNpAuthRequestParameter), false, "NpAuthRequestParam");
+				if (paramAddr != (u32)-1) {
+					Memory::Memcpy(paramAddr, &params, sizeof(params), "NpAuthRequestParam");
+					int result = sceNpAuthCreateStartRequest(paramAddr);
+					userMemory.Free(paramAddr);
+					if (result > 0) {
+						npAuthRequestId = result;
+					} else {
+						// Auth failed, show error and finish
+						auto di = GetI18NCategory(I18NCat::DIALOG);
+						DisplayMessage2(di->T("SigninFailed", "Sign-in failed. Please check your username in settings."));
+						request.npSigninStatus = NP_SIGNIN_STATUS_FAILED;
+						StartFade(false);
+						ChangeStatus(SCE_UTILITY_STATUS_FINISHED, NP_SHUTDOWN_DELAY_US);
+					}
+				}
+			}
+			step++;
+		}
+		else if (step == 1) {
+			// Simulate auth completion and get ticket
+			// In real PSP, this would happen in a callback
+			if (npAuthRequestId > 0) {
+				// Allocate buffer for ticket (248 bytes as per sceNpAuthGetTicket)
+				u32 ticketBuf = userMemory.Alloc(256, false, "NpAuthTicket");
+				if (ticketBuf != (u32)-1) {
+					int ticketResult = sceNpAuthGetTicket(npAuthRequestId, ticketBuf, 256);
+					userMemory.Free(ticketBuf);
+					if (ticketResult > 0) {
+						// Ticket obtained successfully
+						sceNpAuthDestroyRequest(npAuthRequestId);
+						npAuthRequestId = 0;
+						// Sign in successful, will finish in next steps
+					} else {
+						// Ticket generation failed
+						auto di = GetI18NCategory(I18NCat::DIALOG);
+						DisplayMessage2(di->T("SigninFailed", "Sign-in failed. Please check your username in settings."));
+						request.npSigninStatus = NP_SIGNIN_STATUS_FAILED;
+						sceNpAuthAbortRequest(npAuthRequestId);
+						sceNpAuthDestroyRequest(npAuthRequestId);
+						npAuthRequestId = 0;
+						StartFade(false);
+						ChangeStatus(SCE_UTILITY_STATUS_FINISHED, NP_SHUTDOWN_DELAY_US);
+					}
+				}
+			}
 			step++;
 		}
 
-		if (/*npAuthResult >= 0 &&*/ IsButtonPressed(cancelButtonFlag)) {
+		// Handle cancel button
+		if (IsButtonPressed(cancelButtonFlag)) {
+			if (npAuthRequestId > 0) {
+				sceNpAuthAbortRequest(npAuthRequestId);
+				sceNpAuthDestroyRequest(npAuthRequestId);
+				npAuthRequestId = 0;
+			}
 			StartFade(false);
-			//sceNpAuthAbortRequest(npAuthResult);
-			//sceNpAuthDestroyRequest(npAuthResult);
 			ChangeStatus(SCE_UTILITY_STATUS_FINISHED, NP_SHUTDOWN_DELAY_US);
 			request.common.result = SCE_UTILITY_DIALOG_RESULT_ABORT;
 			request.npSigninStatus = NP_SIGNIN_STATUS_CANCELED;
-			//step = 0;
 		}
 
 		EndDraw();
@@ -187,13 +247,17 @@ int PSPNpSigninDialog::Shutdown(bool force) {
 void PSPNpSigninDialog::DoState(PointerWrap &p) {
 	PSPDialog::DoState(p);
 
-	auto s = p.Section("PSPNpSigninDialog", 1, 2);
+	auto s = p.Section("PSPNpSigninDialog", 1, 3);
 	if (!s)
 		return;
 
 	Do(p, request);
 	Do(p, step);
-	//Do(p, npSigninResult);
+	if (s >= 3) {
+		Do(p, npAuthRequestId);
+	} else if (p.mode == PointerWrap::MODE_READ) {
+		npAuthRequestId = 0;
+	}
 	// Older states keep this session's requestAddr: most likely the same address in the same game.
 	if (s >= 2) {
 		Do(p, requestAddr);
