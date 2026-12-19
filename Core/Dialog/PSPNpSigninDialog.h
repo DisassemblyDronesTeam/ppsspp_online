@@ -36,8 +36,7 @@ public:
 	int Init(u32 paramAddr);
 	int Update(int animSpeed) override;
 	int Shutdown(bool force = false) override;
-	void DoState(PointerWrap &p) override;
-	pspUtilityDialogCommon* GetCommonParam() override;
+	void DoState(PointerWrap &p) override;	pspUtilityDialogCommon* GetCommonParam() override;
 
 protected:
 	bool UseAutoStatus() override {
@@ -52,6 +51,7 @@ private:
 	SceUtilityNpSigninParam request = {};
 	u32 requestAddr = 0;
 	//int npSigninResult = -1;
+	int npAuthRequestId = 0;
 
 	u64 startTime = 0;
 	int step = 0;

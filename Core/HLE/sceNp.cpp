@@ -151,7 +151,9 @@ static int sceNpInit()
 	if (g_Config.sInfrastructureUsername == SanitizeString(g_Config.sInfrastructureUsername, StringRestriction::AlphaNumDashUnderscore, 3, 16)) {
 		npOnlineId = g_Config.sInfrastructureUsername;
 	} else {
-		npOnlineId.clear();
+		// Set a default username so NP auth doesn't fail with FFFFFFFF error
+		npOnlineId = "PPSSPP_User";
+		WARN_LOG(Log::sceNet, "No infrastructure username configured, using default: %s", npOnlineId.c_str());
 	}
 	// NOTE: Checking validity and returning -1 here doesn't seem to work. Instead, we will fail to generate a ticket.
 	return hleLogError(Log::sceNet, 0, "UNIMPL");
@@ -199,7 +201,11 @@ static int sceNpGetOnlineId(u32 idPtr)
 		return hleLogError(Log::sceNet, SCE_NP_ERROR_INVALID_ARGUMENT, "invalid arg");
 
 	id.FillWithZero();
-	strncpy(id->data, npOnlineId.c_str(), sizeof(id->data));
+	std::string onlineId = npOnlineId;
+	if (onlineId.empty()) {
+		onlineId = "PPSSPP_User";
+	}
+	strncpy(id->data, onlineId.c_str(), sizeof(id->data));
 	id.NotifyWrite("NpGetOnlineId");
 
 	return hleLogWarning(Log::sceNet, 0, "Online ID: %s", id->data);
@@ -207,7 +213,11 @@ static int sceNpGetOnlineId(u32 idPtr)
 
 int NpGetNpId(SceNpId* npid) {
 	// Callers make sure that the rest of npid is zero filled, which takes care of the terminator.
-	strncpy(npid->handle.data, npOnlineId.c_str(), sizeof(npid->handle.data));
+	std::string onlineId = npOnlineId;
+	if (onlineId.empty()) {
+		onlineId = "PPSSPP_User";
+	}
+	strncpy(npid->handle.data, onlineId.c_str(), sizeof(npid->handle.data));
 	return 0;
 }
 
@@ -280,7 +290,11 @@ static int sceNpGetUserProfile(u32 profilePtr)
 		return hleLogError(Log::sceNet, SCE_NP_ERROR_INVALID_ARGUMENT, "invalid arg");
 
 	profile.FillWithZero();
-	strncpy(profile->userId.handle.data, npOnlineId.c_str(), sizeof(profile->userId.handle.data));
+	std::string onlineId = npOnlineId;
+	if (onlineId.empty()) {
+		onlineId = "PPSSPP_User";
+	}
+	strncpy(profile->userId.handle.data, onlineId.c_str(), sizeof(profile->userId.handle.data));
 	truncate_cpy(profile->icon.data, sizeof(profile->icon.data), npAvatarUrl);
 
 	INFO_LOG(Log::sceNet, "%s - Online ID: %s", __FUNCTION__, profile->userId.handle.data);
@@ -423,12 +437,11 @@ int sceNpAuthGetTicket(u32 requestId, u32 bufferAddr, u32 length) {
 		return hleLogError(Log::sceNet, SCE_NP_AUTH_ERROR_INVALID_ARGUMENT, "invalid arg");
 	}
 
-	// We have validated, and this will be empty if the ID is bad.
-	if (npOnlineId.empty()) {
-		auto n = GetI18NCategory(I18NCat::NETWORKING);
-		// Temporary message.
-		g_OSD.Show(OSDType::MESSAGE_ERROR, n->T("To play in Infrastructure Mode, you must enter a username"), 5.0f);
-		return hleLogError(Log::sceNet, SCE_NP_AUTH_ERROR_UNKNOWN, "Missing npOnlineId");
+	// For emulation purposes, use a default username if none is configured.
+	std::string onlineId = npOnlineId;
+	if (onlineId.empty()) {
+		onlineId = "PPSSPP_User";
+		WARN_LOG(Log::sceNet, "Using default username for NP auth: %s", onlineId.c_str());
 	}
 
 	// Built here and copied out, since the buffer can be shorter than the ticket.
@@ -447,7 +460,7 @@ int sceNpAuthGetTicket(u32 requestId, u32 bufferAddr, u32 length) {
 	ofs += writeTicketU64Param(buf + ofs, PARAM_TYPE_DATE, now);
 	ofs += writeTicketU64Param(buf + ofs, PARAM_TYPE_DATE, now + 10 * 60 * 1000); // now + 10 minutes, expired time?
 	ofs += writeTicketU64Param(buf + ofs, PARAM_TYPE_LONG, 0x592e71c546e86859); // seems to be consistent, 8-bytes password hash may be? or related to entitlement? or console id?
-	ofs += writeTicketStringParam(buf + ofs, PARAM_TYPE_STRING, npOnlineId.c_str(), 32); // username (pre-cut to 16 chars)
+	ofs += writeTicketStringParam(buf + ofs, PARAM_TYPE_STRING, onlineId.c_str(), 32); // username (pre-cut to 16 chars)
 	ofs += writeTicketParam(buf + ofs, PARAM_TYPE_STRING_ASCII, npCountryCode, 4); // SceNpCountryCode ? ie. "fr" + 00 02
 	ofs += writeTicketStringParam(buf + ofs, PARAM_TYPE_STRING, npRegionCode, 4); // 2-char code? related to country/lang code? ie. "c9" + 00 00
 	std::string serviceId = npServiceId;
