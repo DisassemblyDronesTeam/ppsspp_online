@@ -1647,6 +1647,7 @@ static bool LoadVshKernelModule(const char *path, bool inOrder) {
 		g_vshModulesToStart.push_back(moduleId);
 	} else if (__KernelStartModule(moduleId, 0, 0, 0, nullptr, nullptr) < 0) {
 		WARN_LOG(Log::sceModule, "LoadVshKernelModules: failed to start %s (uid=%d)", path, moduleId);
+		return false;
 	}
 	return true;
 }
