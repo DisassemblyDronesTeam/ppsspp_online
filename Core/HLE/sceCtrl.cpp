@@ -100,6 +100,10 @@ static u16 rightVibration = 0;
 static u8 vibrationLeftDropout = 160;
 static u8 vibrationRightDropout = 160;
 
+static u32 ctrlDriverMask1 = 0;
+static u32 ctrlDriverMask2 = 0;
+static u32 ctrlDriverSlots[16];
+
 // STATE END
 //////////////////////////////////////////////////////////////////////////
 
@@ -457,6 +461,9 @@ void __CtrlInit() {
 
 	gameInputBlocked = false;
 	ctrlUnsampledPresses = 0;
+	ctrlDriverMask1 = 0;
+	ctrlDriverMask2 = 0;
+	memset(ctrlDriverSlots, 0, sizeof(ctrlDriverSlots));
 	memset(&ctrlCurrent, 0, sizeof(ctrlCurrent));
 	memset(ctrlCurrent.analog, CTRL_ANALOG_CENTER, sizeof(ctrlCurrent.analog));
 	analogEnabled = false;
@@ -469,7 +476,7 @@ void __CtrlDoState(PointerWrap &p)
 {
 	std::lock_guard<std::mutex> guard(ctrlMutex);
 
-	auto s = p.Section("sceCtrl", 1, 3);
+	auto s = p.Section("sceCtrl", 1, 4);
 	if (!s)
 		return;
 
@@ -511,6 +518,16 @@ void __CtrlDoState(PointerWrap &p)
 
 	Do(p, ctrlTimer);
 	CoreTiming::RestoreRegisterEvent(ctrlTimer, "CtrlSampleTimer", __CtrlTimerUpdate);
+
+	if (s >= 4) {
+		Do(p, ctrlDriverMask1);
+		Do(p, ctrlDriverMask2);
+		DoArray(p, ctrlDriverSlots, ARRAY_SIZE(ctrlDriverSlots));
+	} else if (p.mode == p.MODE_READ) {
+		ctrlDriverMask1 = 0;
+		ctrlDriverMask2 = 0;
+		memset(ctrlDriverSlots, 0, sizeof(ctrlDriverSlots));
+	}
 }
 
 void __CtrlShutdown()
@@ -668,6 +685,51 @@ static u32 sceCtrlReadLatch(u32 latchDataPtr) {
 	return hleLogDebug(Log::sceCtrl, __CtrlResetLatch());
 }
 
+static u32 sceCtrlDriverCheckMask(u32 mask) {
+	if ((ctrlDriverMask1 & mask) == 0) {
+		return 1;
+	}
+	return (ctrlDriverMask2 & mask) == 0 ? 2 : 0;
+}
+
+static u32 sceCtrlDriver_1809B9FC(u32 mask) {
+	std::lock_guard<std::mutex> guard(ctrlMutex);
+	return hleLogDebug(Log::sceCtrl, sceCtrlDriverCheckMask(mask));
+}
+
+static u32 sceCtrlDriver_F8346777(u32 mask, u32 mode) {
+	std::lock_guard<std::mutex> guard(ctrlMutex);
+	u32 old = sceCtrlDriverCheckMask(mask);
+	switch (mode) {
+	case 0:
+		ctrlDriverMask2 &= ~mask;
+		ctrlDriverMask1 |= mask;
+		break;
+	case 1:
+		ctrlDriverMask1 &= ~mask;
+		ctrlDriverMask2 &= ~mask;
+		break;
+	case 2:
+		ctrlDriverMask1 |= mask;
+		ctrlDriverMask2 |= mask;
+		break;
+	default:
+		break;
+	}
+	return hleLogDebug(Log::sceCtrl, old);
+}
+
+static int sceCtrlDriver_DF53E160(u32 index, u32 a1, u32 a2, u32 a3) {
+	if (index >= 4) {
+		return hleLogError(Log::sceCtrl, 0x80000102);
+	}
+	std::lock_guard<std::mutex> guard(ctrlMutex);
+	ctrlDriverSlots[index * 4 + 0] = a1;
+	ctrlDriverSlots[index * 4 + 1] = a2;
+	ctrlDriverSlots[index * 4 + 2] = a3;
+	return hleLogDebug(Log::sceCtrl, 0);
+}
+
 static const HLEFunction sceCtrl[] =
 {
 	{0X3E65A0EA, nullptr,                                  "sceCtrlInit",                      '?', ""  }, //(int unknown), init with 0
@@ -708,6 +770,10 @@ static const HLEFunction sceCtrl[] =
 	{0X2BA616AF, &WrapI_UU<sceCtrlPeekBufferPositive>,      "sceCtrlPeekBufferPositive",        'i', "xx"},
 	{0XF6E94EA3, &WrapU_U<sceCtrlSetSamplingMode>,         "sceCtrlSetSamplingMode",           'x', "x" },
 	{0XF8EC18BD, &WrapI_U<sceCtrlGetSamplingMode>,         "sceCtrlGetSamplingMode",           'i', "x" },
+	// Firmware 6.60 sceCtrl_driver additions used by impose.
+	{0X1809B9FC, &WrapU_U<sceCtrlDriver_1809B9FC>,          "sceCtrl_driver_1809B9FC",         'x', "x" },
+	{0XF8346777, &WrapU_UU<sceCtrlDriver_F8346777>,         "sceCtrl_driver_F8346777",         'x', "xx" },
+	{0XDF53E160, &WrapI_UUUU<sceCtrlDriver_DF53E160>,       "sceCtrl_driver_DF53E160",         'i', "xxxx" },
 };
 
 void Register_sceCtrl()

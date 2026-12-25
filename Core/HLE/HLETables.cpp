@@ -232,6 +232,7 @@ static const HLEFunction KDebugForKernel[] = {
 	{0X47570AC5, &WrapU_V<KDebugRetailZero>,                         "KDebugForKernel_47570AC5",                'x', "",       HLE_KERNEL_SYSCALL },
 	{0XACF427DC, &WrapU_V<KDebugRetailZero>,                         "KDebugForKernel_ACF427DC",                'x', "",       HLE_KERNEL_SYSCALL },
 	{0X86010FCB, &WrapU_U<sceKernelDipsw>,                           "sceKernelDipsw",                          'x', "x",      HLE_KERNEL_SYSCALL },
+	{0XB41E2430, &WrapU_V<KDebugRetailZero>,                         "sceKernelIsDVDMode",                      'x', "",       HLE_KERNEL_SYSCALL },
 };
 
 static const HLEFunction pspeDebug[] = {
@@ -489,6 +490,12 @@ void RegisterAllModules() {
 	Register_sceNetWispr();
 	Register_sceBSMan();
 	Register_vsh();
+	Register_sceAudio_driver();
+	Register_sceCodec_driver();
+	Register_sceDve_driver();
+	Register_sceLcdc_driver();
+	Register_sceNp9660_driver();
+	Register_sceUmdMan_driver();
 
 	// Not ready to enable this due to apparent softlocks in Patapon 3.
 	// Register_sceNpMatching2();

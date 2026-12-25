@@ -670,3 +670,47 @@ void Register_sceUmdUser()
 {
 	RegisterHLEModule("sceUmdUser", ARRAY_SIZE(sceUmdUser), sceUmdUser);
 }
+
+static u32 np9660Callback;
+static u32 np9660CallbackGP;
+static u32 np9660Args[6];
+
+// np9660.prx's callback registration. The driver stores the callback and then calls it with
+// its six state values, which is how impose.prx learns the UMD state.
+static u32 sceNp9660_driver_8EF69DC6(u32 callback) {
+	np9660Callback = callback;
+	np9660CallbackGP = currentMIPS->r[MIPS_REG_GP];
+	if (callback != 0 && Memory::IsValidAddress(callback)) {
+		u32 args[6];
+		memcpy(args, np9660Args, sizeof(args));
+		hleEnqueueCall(callback, 6, args);
+	}
+	return hleLogDebug(Log::sceIo, 0);
+}
+
+const HLEFunction sceNp9660_driver[] = {
+	{0X8EF69DC6, &WrapU_U<sceNp9660_driver_8EF69DC6>, "sceNp9660_driver_8EF69DC6", 'x', "x"},
+};
+
+void Register_sceNp9660_driver() {
+	RegisterHLEModule("sceNp9660_driver", ARRAY_SIZE(sceNp9660_driver), sceNp9660_driver);
+}
+
+static u32 umdManDriverGP;
+static u32 umdManDriverArg1;
+static u32 umdManDriverArg0;
+
+static u32 sceUmdMan_driver_80D31D5D(u32 a0, u32 a1) {
+	umdManDriverGP = currentMIPS->r[MIPS_REG_GP];
+	umdManDriverArg1 = a1;
+	umdManDriverArg0 = a0;
+	return hleLogDebug(Log::sceIo, 0);
+}
+
+const HLEFunction sceUmdMan_driver[] = {
+	{0X80D31D5D, &WrapU_UU<sceUmdMan_driver_80D31D5D>, "sceUmdMan_driver_80D31D5D", 'x', "xx"},
+};
+
+void Register_sceUmdMan_driver() {
+	RegisterHLEModule("sceUmdMan_driver", ARRAY_SIZE(sceUmdMan_driver), sceUmdMan_driver);
+}

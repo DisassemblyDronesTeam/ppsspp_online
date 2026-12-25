@@ -706,3 +706,68 @@ void Register_sceAudio()
 {
 	RegisterHLEModule("sceAudio", ARRAY_SIZE(sceAudio), sceAudio);
 }
+
+// Export of audio.prx that impose.prx uses to tell the hardware what output routing it wants.
+static u8 audioDriverMode = 0;
+static bool audioDriverModeChanged = false;
+
+static u32 sceAudio_driver_5182B550(u32 mode) {
+	if (audioDriverMode != mode) {
+		audioDriverMode = (u8)mode;
+		audioDriverModeChanged = true;
+	}
+	return hleLogDebug(Log::sceAudio, 0);
+}
+
+static const HLEFunction sceAudio_driver[] = {
+	{0X5182B550, &WrapU_U<sceAudio_driver_5182B550>, "sceAudio_driver_5182B550", 'x', "x" },
+};
+
+void Register_sceAudio_driver() {
+	RegisterHLEModule("sceAudio_driver", ARRAY_SIZE(sceAudio_driver), sceAudio_driver);
+}
+
+// Export of codec.prx. The output volume and active table are kept per driver instance.
+static u8 codecDriverTable = 0;
+static u8 codecDriverVolume = 0;
+static u8 codecDriverOutputEnabled = 0;
+
+static u32 sceCodecSetOutputVolume(u32 volume) {
+	if (volume >= 0x1f) {
+		return hleLogError(Log::sceAudio, 0x80000102, "invalid codec volume");
+	}
+	codecDriverVolume = (u8)volume;
+	return hleLogDebug(Log::sceAudio, 0);
+}
+
+static u32 sceCodecOutputEnable(u32 left, u32 right) {
+	codecDriverOutputEnabled = ((left | right) == 0) ? 1 : 0;
+	return sceCodecSetOutputVolume(codecDriverVolume);
+}
+
+static u32 sceCodecSelectVolumeTable(u32 table) {
+	if (table == 0) {
+		codecDriverTable = 0;
+	} else if (table == 1) {
+		codecDriverTable = 2;
+	} else {
+		return hleLogError(Log::sceAudio, 0x80000102, "invalid codec volume table");
+	}
+	sceCodecSetOutputVolume(codecDriverVolume);
+	return hleLogDebug(Log::sceAudio, 0);
+}
+
+static u32 sceCodec_driver_E61A4623() {
+	return hleLogDebug(Log::sceAudio, 0);
+}
+
+static const HLEFunction sceCodec_driver[] = {
+	{0X261C6EE8, &WrapU_U<sceCodecSetOutputVolume>,  "sceCodecSetOutputVolume",       'x', "x" },
+	{0X856E7487, &WrapU_UU<sceCodecOutputEnable>,    "sceCodecOutputEnable",          'x', "xx" },
+	{0XE4456BC3, &WrapU_U<sceCodecSelectVolumeTable>, "sceCodecSelectVolumeTable",    'x', "x" },
+	{0XE61A4623, &WrapU_V<sceCodec_driver_E61A4623>, "sceCodec_driver_E61A4623",      'x', "" },
+};
+
+void Register_sceCodec_driver() {
+	RegisterHLEModule("sceCodec_driver", ARRAY_SIZE(sceCodec_driver), sceCodec_driver);
+}

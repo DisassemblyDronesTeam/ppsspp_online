@@ -247,6 +247,8 @@ void __KernelLoadStateBootStub(MIPSState *mips);
 bool __KernelLoadExec(MIPSState *mips, const char *filename, u32 paramPtr, std::string *error_string, const std::vector<u8> *hostArgs = nullptr);
 // The VSH (the XMB) is what's running, not a game it launched.
 bool __KernelIsRunningVSH();
+// Whether the firmware's impose_*.prx is loaded and handling HOME/volume.
+bool __KernelImposeFirmwareActive();
 // While the XMB runs, the devkit version of the firmware in the NAND (from its version.txt), else 0.
 u32 __KernelVSHDevkitVersion();
 // What sceKernelExitGame does in a game the XMB launched, as on a PSP: back to the XMB, by booting it

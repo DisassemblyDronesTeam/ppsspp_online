@@ -152,6 +152,7 @@ static void ImportFuncSymbol(const FuncSymbolImport &func, bool reimporting, con
 static void ExportFuncSymbol(const FuncSymbolExport &func);
 static void UnexportFuncSymbol(const FuncSymbolExport &func);
 static bool LoadedModulesExportUtilityNetconf();
+static bool LoadedModulesExportImpose();
 
 // Custom-firmware "SystemControl" (SystemCtrlForKernel) start-module handler, registered by
 // Chinese-patch loaders (see sctrlHENSetStartModuleHandler below).
@@ -573,6 +574,8 @@ u32 KernelFindModuleImport(const char *moduleName, const char *libraryName, u32 
 static bool g_runningVSH = false;
 // Set while the firmware utility.prx is loaded with its Netconf exports routed to LLE.
 static bool g_lleUtilityFirmwareActive = false;
+// Set while the firmware impose_*.prx is loaded with its sceImpose exports routed to LLE.
+static bool g_lleImposeFirmwareActive = false;
 // The NAND firmware's sceKernelDevkitVersion, while the XMB runs. 0 until asked for.
 static u32 g_vshDevkitVersion = 0;
 // What the XMB passed as vshmain args when it launched the running game, to hand back on exit.
@@ -678,7 +681,7 @@ std::vector<std::pair<u32, u32>> __KernelModuleCodeRanges() {
 }
 
 void __KernelModuleDoState(PointerWrap &p) {
-	auto s = p.Section("sceKernelModule", 1, 9);
+	auto s = p.Section("sceKernelModule", 1, 10);
 	if (!s)
 		return;
 
@@ -714,6 +717,12 @@ void __KernelModuleDoState(PointerWrap &p) {
 		Do(p, g_lleUtilityFirmwareActive);
 	} else if (p.mode == p.MODE_READ) {
 		g_lleUtilityFirmwareActive = LoadedModulesExportUtilityNetconf();
+	}
+
+	if (s >= 10) {
+		Do(p, g_lleImposeFirmwareActive);
+	} else if (p.mode == p.MODE_READ) {
+		g_lleImposeFirmwareActive = LoadedModulesExportImpose();
 	}
 
 	if (s >= 5) {
@@ -805,6 +814,7 @@ void __KernelModuleDoState(PointerWrap &p) {
 
 void __KernelModuleShutdown() {
 	g_lleUtilityFirmwareActive = false;
+	g_lleImposeFirmwareActive = false;
 	loadedModules.clear();
 	g_pendingModuleLoads.clear();
 	g_vshModulesToStart.clear();
@@ -1054,7 +1064,50 @@ static bool ModuleImportsUtilityNetconf(const PSPModule *module) {
 	return false;
 }
 
+static bool ModuleExportsImpose(const PSPModule *module) {
+	for (const FuncSymbolExport &func : module->exportedFuncs) {
+		if (!strncmp(func.moduleName, "sceImpose", KERNELOBJECT_MAX_NAME_LENGTH)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static bool LoadedModulesExportImpose() {
+	u32 error;
+	for (SceUID moduleId : loadedModules) {
+		PSPModule *module = kernelObjects.Get<PSPModule>(moduleId, error);
+		if (module && !module->isFake && ModuleExportsImpose(module)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static bool LoadedModulesExportImposeNid(std::string_view libraryName, u32 nid) {
+	u32 error;
+	for (SceUID moduleId : loadedModules) {
+		PSPModule *module = kernelObjects.Get<PSPModule>(moduleId, error);
+		if (!module) {
+			continue;
+		}
+		for (const FuncSymbolExport &func : module->exportedFuncs) {
+			if (func.nid == nid && equals(libraryName, func.moduleName)) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+bool __KernelImposeFirmwareActive() {
+	return g_lleImposeFirmwareActive && LoadedModulesExportImpose();
+}
+
 static bool FuncIsLLEOverride(std::string_view module, u32 nid) {
+	if (g_lleImposeFirmwareActive && (module == "sceImpose" || module == "sceImpose_driver") && LoadedModulesExportImposeNid(module, nid)) {
+		return true;
+	}
 	if (module != "sceUtility") {
 		return false;
 	}
@@ -1840,6 +1893,7 @@ static void LoadVshKernelModules() {
 		"flash0:/kd/wlan.prx",
 		"flash0:/kd/wlanfirm_01g.prx",
 		"flash0:/kd/utility.prx",
+		"flash0:/kd/impose_01g.prx",
 	};
 	for (const char *path : vshSmallKernelModulePaths) {
 		const std::string resolved = ResolveVshModelModule(path);
@@ -1850,14 +1904,24 @@ static void LoadVshKernelModules() {
 			continue;
 		}
 		const bool isUtility = equals(resolved, "flash0:/kd/utility.prx");
-		const bool wasActive = g_lleUtilityFirmwareActive;
+		const bool isImpose = equals(path, "flash0:/kd/impose_01g.prx");
+		const bool wasUtilityActive = g_lleUtilityFirmwareActive;
+		const bool wasImposeActive = g_lleImposeFirmwareActive;
 		if (isUtility) {
 			g_lleUtilityFirmwareActive = true;
 		}
+		if (isImpose) {
+			g_lleImposeFirmwareActive = true;
+		}
 		const bool loaded = LoadVshKernelModule(resolved.c_str(), false);
 		if (isUtility && !loaded) {
-			g_lleUtilityFirmwareActive = wasActive;
+			g_lleUtilityFirmwareActive = wasUtilityActive;
 			KernelReimportLibrary("sceUtility");
+		}
+		if (isImpose && !loaded) {
+			g_lleImposeFirmwareActive = wasImposeActive;
+			KernelReimportLibrary("sceImpose");
+			KernelReimportLibrary("sceImpose_driver");
 		}
 	}
 
@@ -2941,6 +3005,7 @@ void __KernelLoadReset() {
 	// Wipe kernel here, loadexec should reset the entire system
 	g_runningVSH = false;
 	g_lleUtilityFirmwareActive = false;
+	g_lleImposeFirmwareActive = false;
 	if (__KernelIsRunning()) {
 		u32 error;
 		while (!loadedModules.empty()) {
@@ -3062,6 +3127,32 @@ static bool __KernelLoadExecFromPtr(MIPSState * mips, const u8 *data, size_t siz
 			INFO_LOG(Log::sceModule, "LLE utility: %s isn't in this firmware, keeping HLE", utilityPath);
 			g_lleUtilityFirmwareActive = false;
 			KernelReimportLibrary("sceUtility");
+		}
+	}
+
+	if (!g_runningVSH) {
+		const std::string imposePath = ResolveVshModelModule("flash0:/kd/impose_01g.prx");
+		if (pspFileSystem.GetFileInfo(imposePath).exists) {
+			g_lleImposeFirmwareActive = true;
+			std::string err;
+			SceUID imposeId = KernelLoadModule(imposePath, &err);
+			INFO_LOG(Log::sceModule, "LLE impose: load %s = %08x %s", imposePath.c_str(), imposeId, err.c_str());
+			bool loaded = imposeId >= 0;
+			if (loaded) {
+				int res = __KernelStartModule(imposeId, 0, 0, 0, nullptr, nullptr);
+				INFO_LOG(Log::sceModule, "LLE impose: start = %08x", res);
+				loaded = res >= 0;
+			}
+			if (!loaded) {
+				g_lleImposeFirmwareActive = false;
+				KernelReimportLibrary("sceImpose");
+				KernelReimportLibrary("sceImpose_driver");
+			}
+		} else {
+			INFO_LOG(Log::sceModule, "LLE impose: %s isn't in this firmware, keeping HLE", imposePath.c_str());
+			g_lleImposeFirmwareActive = false;
+			KernelReimportLibrary("sceImpose");
+			KernelReimportLibrary("sceImpose_driver");
 		}
 	}
 

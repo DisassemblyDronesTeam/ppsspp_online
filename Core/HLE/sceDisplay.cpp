@@ -155,6 +155,61 @@ static int resumeMode;
 static int holdMode;
 static int brightnessLevel;
 static int mode;
+
+// State of the HLE display and DVE drivers (display.prx and its DVE companion).
+struct DisplayDriverSlot {
+	u32 flags;
+	u32 addr;
+	u32 value;
+	u32 size;
+	u32 index;
+};
+
+static bool displayDriverActive;
+static bool displayDriverFlag66;
+static bool displayDriverFlag67;
+static bool displayDriverFlag69;
+static int displayDriverType;
+static int displayDriverStateEc;
+static u32 displayDriverHold;
+static u32 displayDriverParamF4;
+static u8 displayDriverBrightness;
+static u8 displayDriverBrightness2;
+static u8 displayDriverCurrentByte;
+static u32 displayDriverParam1E0;
+static u32 dveParamA;
+static u32 dveParamB;
+static u32 dveParamC;
+static u32 dveParamD;
+static u32 dveStatus;
+static u32 dveMode28;
+static u32 dveMode18;
+static u32 lcdcDriverState;
+static DisplayDriverSlot displayDriverSlots[4];
+
+static void ResetDisplayDriverState() {
+	displayDriverActive = false;
+	displayDriverFlag66 = false;
+	displayDriverFlag67 = false;
+	displayDriverFlag69 = false;
+	displayDriverType = 2;
+	displayDriverStateEc = 0xFFFFFFFF;
+	displayDriverHold = 0;
+	displayDriverParamF4 = 0;
+	displayDriverBrightness = 0;
+	displayDriverBrightness2 = 0;
+	displayDriverCurrentByte = 0;
+	displayDriverParam1E0 = 0;
+	dveParamA = 0;
+	dveParamB = 0;
+	dveParamC = 0;
+	dveParamD = 0;
+	dveStatus = 3;
+	dveMode28 = 0;
+	dveMode18 = 0;
+	lcdcDriverState = 0;
+	memset(displayDriverSlots, 0, sizeof(displayDriverSlots));
+}
 static int width;
 static int height;
 static bool wasPaused;
@@ -306,6 +361,7 @@ void __DisplayInit() {
 	resumeMode = 0;
 	holdMode = 0;
 	brightnessLevel = 84;
+	ResetDisplayDriverState();
 	width = 480;
 	height = 272;
 	numSkippedFrames = 0;
@@ -365,7 +421,7 @@ static void SanitizeLoadedFramebuf(FrameBufferState &fb) {
 }
 
 void __DisplayDoState(PointerWrap &p) {
-	auto s = p.Section("sceDisplay", 1, 8);
+	auto s = p.Section("sceDisplay", 1, 9);
 	if (!s)
 		return;
 
@@ -465,6 +521,32 @@ void __DisplayDoState(PointerWrap &p) {
 	}
 
 	gpu->DoState(p);
+
+	if (s >= 9) {
+		Do(p, displayDriverActive);
+		Do(p, displayDriverFlag66);
+		Do(p, displayDriverFlag67);
+		Do(p, displayDriverFlag69);
+		Do(p, displayDriverType);
+		Do(p, displayDriverStateEc);
+		Do(p, displayDriverHold);
+		Do(p, displayDriverParamF4);
+		Do(p, displayDriverBrightness);
+		Do(p, displayDriverBrightness2);
+		Do(p, displayDriverCurrentByte);
+		Do(p, displayDriverParam1E0);
+		Do(p, dveParamA);
+		Do(p, dveParamB);
+		Do(p, dveParamC);
+		Do(p, dveParamD);
+		Do(p, dveStatus);
+		Do(p, dveMode28);
+		Do(p, dveMode18);
+		Do(p, lcdcDriverState);
+		p.DoVoid(displayDriverSlots, sizeof(displayDriverSlots));
+	} else if (p.mode == p.MODE_READ) {
+		ResetDisplayDriverState();
+	}
 
 	if (p.mode == p.MODE_READ) {
 		gpu->ReapplyGfxState();
@@ -1474,6 +1556,188 @@ static u32 sceDisplay_driver_996881D2() {
 	return hleLogDebug(Log::sceDisplay, 0x0103000B);
 }
 
+static bool DisplayDriverValidAddress(u32 addr) {
+	if (addr & 0xF)
+		return false;
+	const u32 mid = (addr >> 23) & 0x3F;
+	if (mid == 8 && ((0x35 >> ((addr >> 29) & 7)) & 1))
+		return true;
+	const u32 top = (addr >> 27) & 0x1F;
+	return ((0x22202 >> top) & 1) != 0;
+}
+
+// display.prx's display enable, disable and panel type switches. They touch the LCDC/DVE
+// controllers in the hardware, which we don't model, but the state they keep is what the
+// rest of the driver (and impose.prx) reads back.
+static u32 sceDisplay_driver_117C3E2C() {
+	const u32 old = displayDriverFlag66 ? 1 : 0;
+	if (!displayDriverActive || displayDriverStateEc == 0xFFFFFFFF) {
+		displayDriverFlag67 = true;
+		displayDriverFlag66 = true;
+		return hleLogDebug(Log::sceDisplay, old);
+	}
+	if (!displayDriverFlag69) {
+		displayDriverFlag69 = true;
+		displayDriverFlag67 = true;
+		displayDriverFlag66 = true;
+		return hleLogDebug(Log::sceDisplay, old);
+	}
+	displayDriverFlag66 = true;
+	return hleLogDebug(Log::sceDisplay, old);
+}
+
+static u32 sceDisplay_driver_33B620AF() {
+	const u32 old = displayDriverFlag66 ? 1 : 0;
+	if (!displayDriverActive || displayDriverStateEc == 0xFFFFFFFF) {
+		displayDriverFlag67 = false;
+		displayDriverFlag66 = false;
+		return hleLogDebug(Log::sceDisplay, old);
+	}
+	if (displayDriverFlag69) {
+		displayDriverFlag69 = false;
+	}
+	displayDriverFlag66 = false;
+	return hleLogDebug(Log::sceDisplay, old);
+}
+
+static u32 sceDisplay_driver_7DF044BA(u32 value) {
+	if (displayDriverType == 2) {
+		if (value == 2)
+			value = 1;
+		displayDriverParamF4 = value;
+		return hleLogDebug(Log::sceDisplay, 0);
+	}
+	if (displayDriverType == 3) {
+		displayDriverParamF4 = value;
+		return hleLogDebug(Log::sceDisplay, 0);
+	}
+	return hleLogError(Log::sceDisplay, 0x80000004, "display panel type not supported");
+}
+
+// The main framebuffer setter in display.prx. Keeps the four pending framebuffer slots the
+// hardware has, validating the address and size the way the firmware does. The actual
+// presentation still goes through sceDisplaySetFramebuf.
+static u32 sceDisplay_driver_3E17FE8D(u32 slot, u32 addr, u32 size, u32 index, u32 mode) {
+	if (slot >= 4)
+		return hleLogError(Log::sceDisplay, 0x80000102, "bad framebuffer slot");
+	if (mode >= 2)
+		return hleLogError(Log::sceDisplay, 0x80000107, "bad framebuffer mode");
+	if (addr != 0) {
+		if (!DisplayDriverValidAddress(addr))
+			return hleLogError(Log::sceDisplay, 0x80000103, "bad framebuffer address");
+		if ((size & 0x3F) != 0 || size < 1)
+			return hleLogError(Log::sceDisplay, 0x80000104, "bad framebuffer size");
+	} else if ((size & 0x3F) != 0) {
+		return hleLogError(Log::sceDisplay, 0x80000104, "bad framebuffer size");
+	}
+	if (index >= 4)
+		return hleLogError(Log::sceDisplay, 0x80000108, "bad framebuffer index");
+
+	DisplayDriverSlot &entry = displayDriverSlots[slot];
+	if (mode == 1) {
+		if (entry.size != size || entry.index != index) {
+			entry.flags |= 2;
+			entry.size = size;
+			entry.index = index;
+		} else {
+			entry.flags |= 1;
+		}
+		entry.addr = addr;
+	} else {
+		if (entry.size != size || entry.index != index)
+			return hleLogError(Log::sceDisplay, 0x80000107, "pending framebuffer mismatch");
+		entry.addr = addr;
+		entry.value = addr;
+	}
+	return hleLogDebug(Log::sceDisplay, 0);
+}
+
+// Copies the driver's current value out to two caller pointers (the second gets zero).
+static u32 sceDisplay_driver_96CFAC38(u32 firstAddr, u32 secondAddr) {
+	if (firstAddr != 0 && !Memory::IsValid4AlignedAddress(firstAddr))
+		return hleLogError(Log::sceDisplay, 0x80000023, "bad first address");
+	if (secondAddr != 0 && !Memory::IsValid4AlignedAddress(secondAddr))
+		return hleLogError(Log::sceDisplay, 0x80000023, "bad second address");
+	if (firstAddr != 0)
+		Memory::WriteUnchecked_U32(displayDriverCurrentByte, firstAddr);
+	if (secondAddr != 0)
+		Memory::WriteUnchecked_U32(0, secondAddr);
+	return hleLogDebug(Log::sceDisplay, 0);
+}
+
+static u32 sceDisplay_driver_9B18DDDD() {
+	return hleLogWarning(Log::sceDisplay, 0x80000004, "not supported");
+}
+
+static u32 sceDisplay_driver_D94EB277(u32 value) {
+	if (value >= 3)
+		return hleLogError(Log::sceDisplay, 0x80000107, "bad value");
+	const u32 old = displayDriverParam1E0;
+	displayDriverParam1E0 = value;
+	return hleLogDebug(Log::sceDisplay, old);
+}
+
+static u32 sceDisplay_driver_60112E07(u32 level, u32 mode) {
+	if (level >= 0x65)
+		return hleLogError(Log::sceDisplay, 0x800001FF, "bad brightness");
+	if (mode >= 2)
+		return hleLogError(Log::sceDisplay, 0x80000107, "bad brightness mode");
+	if (displayDriverStateEc != 0xFFFFFFFF) {
+		displayDriverHold = level;
+	} else if (displayDriverParamF4 == 0) {
+		// The firmware notifies the hardware here; nothing to do.
+	}
+	return hleLogDebug(Log::sceDisplay, 0);
+}
+
+static u32 sceDisplay_driver_E55F0D50(u32 value, u32 mode) {
+	if (value >= 0x65)
+		return hleLogError(Log::sceDisplay, 0x800001FF, "bad brightness");
+	displayDriverBrightness = (u8)value;
+	const u32 result = sceDisplay_driver_60112E07(displayDriverBrightness2, mode);
+	return hleLogDebug(Log::sceDisplay, result);
+}
+
+static u32 sceDisplay_driver_F455917F() {
+	return hleLogWarning(Log::sceDisplay, 0x80000004, "not supported");
+}
+
+// DVE companion driver exports that impose.prx calls.
+static u32 sceDve_driver_253B69B6(u32 a0, u32 a1, u32 a2) {
+	if (a0 >= 4 || a1 >= 0x10 || a2 >= 0x100)
+		return hleLogError(Log::sceDisplay, 0x800001FE, "bad DVE parameters");
+	dveParamA = a0;
+	dveParamB = a1;
+	dveParamC = a2;
+	return hleLogDebug(Log::sceDisplay, 0);
+}
+
+static u32 sceDve_driver_77832653(u32 mode) {
+	if (dveStatus != 0xD && dveStatus != 1 && dveStatus != 3)
+		return hleLogError(Log::sceDisplay, 0x80000107, "DVE not ready");
+	if (mode >= 7)
+		return hleLogError(Log::sceDisplay, 0x80000107, "bad DVE mode");
+	const u32 old = dveMode28;
+	dveMode28 = mode;
+	return hleLogDebug(Log::sceDisplay, old);
+}
+
+static u32 sceDve_driver_ED631526(u32 mode) {
+	if (mode >= 2)
+		return hleLogError(Log::sceDisplay, 0x80000107, "bad DVE output");
+	const u32 old = dveMode18;
+	dveMode18 = mode;
+	return hleLogDebug(Log::sceDisplay, old);
+}
+
+// sceLowIO_Driver (LCDC) export that impose.prx calls.
+static u32 sceLcdc_driver_451FE1A1(u32 mode) {
+	if (mode >= 9)
+		return hleLogError(Log::sceDisplay, 0x80000107, "bad LCDC mode");
+	lcdcDriverState = mode;
+	return hleLogDebug(Log::sceDisplay, 0);
+}
+
 const HLEFunction sceDisplay[] = {
 	{0X0E20F177, &WrapU_III<sceDisplaySetMode>,               "sceDisplaySetMode",                 'x', "iii" },
 	{0X289D82FE, &WrapI_UIII<sceDisplaySetFramebuf>,          "sceDisplaySetFrameBuf",             'i', "xiii"},
@@ -1499,6 +1763,16 @@ const HLEFunction sceDisplay[] = {
 	{0X4D4E10EC, &WrapU_V<sceDisplayIsVblank>,                "sceDisplayIsVblank",                'x', ""    },
 	{0X21038913, &WrapU_V<sceDisplayIsVsync>,                 "sceDisplayIsVsync",                 'x', ""    },
 	{0X996881D2, &WrapU_V<sceDisplay_driver_996881D2>,        "sceDisplay_driver_996881D2",        'x', ""    },
+	{0X117C3E2C, &WrapU_V<sceDisplay_driver_117C3E2C>,        "sceDisplay_driver_117C3E2C",        'x', ""    },
+	{0X33B620AF, &WrapU_V<sceDisplay_driver_33B620AF>,        "sceDisplay_driver_33B620AF",        'x', ""    },
+	{0X3552AB11, &WrapU_U<sceDisplaySetHoldMode>,             "sceDisplay_driver_3552AB11",        'x', "x"   },
+	{0X3E17FE8D, &WrapU_UUUUU<sceDisplay_driver_3E17FE8D>,    "sceDisplay_driver_3E17FE8D",        'x', "xxxxx"},
+	{0X7DF044BA, &WrapU_U<sceDisplay_driver_7DF044BA>,        "sceDisplay_driver_7DF044BA",        'x', "x"   },
+	{0X96CFAC38, &WrapU_UU<sceDisplay_driver_96CFAC38>,       "sceDisplay_driver_96CFAC38",        'x', "xx"  },
+	{0X9B18DDDD, &WrapU_V<sceDisplay_driver_9B18DDDD>,        "sceDisplay_driver_9B18DDDD",        'x', ""    },
+	{0XD94EB277, &WrapU_U<sceDisplay_driver_D94EB277>,        "sceDisplay_driver_D94EB277",        'x', "x"   },
+	{0XE55F0D50, &WrapU_UU<sceDisplay_driver_E55F0D50>,       "sceDisplay_driver_E55F0D50",        'x', "xx"  },
+	{0XF455917F, &WrapU_V<sceDisplay_driver_F455917F>,        "sceDisplay_driver_F455917F",        'x', ""    },
 };
 
 void Register_sceDisplay() {
@@ -1507,6 +1781,24 @@ void Register_sceDisplay() {
 
 void Register_sceDisplay_driver() {
 	RegisterHLEModule("sceDisplay_driver", ARRAY_SIZE(sceDisplay), sceDisplay);
+}
+
+const HLEFunction sceDve_driver[] = {
+	{0X253B69B6, &WrapU_UUU<sceDve_driver_253B69B6>, "sceDve_driver_253B69B6", 'x', "xxx"},
+	{0X77832653, &WrapU_U<sceDve_driver_77832653>,   "sceDve_driver_77832653", 'x', "x"  },
+	{0XED631526, &WrapU_U<sceDve_driver_ED631526>,   "sceDve_driver_ED631526", 'x', "x"  },
+};
+
+void Register_sceDve_driver() {
+	RegisterHLEModule("sceDve_driver", ARRAY_SIZE(sceDve_driver), sceDve_driver);
+}
+
+const HLEFunction sceLcdc_driver[] = {
+	{0X451FE1A1, &WrapU_U<sceLcdc_driver_451FE1A1>, "sceLcdc_driver_451FE1A1", 'x', "x"},
+};
+
+void Register_sceLcdc_driver() {
+	RegisterHLEModule("sceLcdc_driver", ARRAY_SIZE(sceLcdc_driver), sceLcdc_driver);
 }
 
 static void __DisplaySetFramerate(void) {

@@ -1037,6 +1037,8 @@ const HLEFunction ThreadManForKernel[] =
 	// Yabause-PSP's me.prx.
 	{0x30FD48F0, &WrapI_IUUU<sceKernelPollEventFlag>,                "sceKernelPollEventFlag",                    'i', "ixxp",   HLE_KERNEL_SYSCALL },
 	{0XD979E9BF, &WrapI_IUU<sceKernelAllocateFpl>,                   "sceKernelAllocateFpl",                      'i', "ixx",    HLE_NOT_IN_INTERRUPT | HLE_NOT_DISPATCH_SUSPENDED | HLE_KERNEL_SYSCALL },
+	// Firmware impose.prx imports sceKernelFreeFpl through ThreadManForKernel.
+	{0XF6414A71, &WrapI_IU<sceKernelFreeFpl>,                        "sceKernelFreeFpl",                          'i', "ix",     HLE_KERNEL_SYSCALL },
 	// HACK WARNING!
 	//
 	// NOT added on purpose, even though we implement all three for user mode already:
@@ -1137,10 +1139,10 @@ const HLEFunction LoadExecForKernel[] = {
 	{0X1B305B09, nullptr,                                            "sceKernelLoadExecVSHDiscDebug",             '?', ""        },
 	{0XD4B49C4B, nullptr,                                            "sceKernelLoadExecVSHDiscUpdater",           '?', ""        },
 	{0X2B8813AF, nullptr,                                            "sceKernelLoadExecBufferVSHUsbWlanDebug",    '?', ""        },
-	{0X1F08547A, nullptr,                                            "sceKernelInvokeExitCallback",               '?', ""        },
+	{0X1F08547A, &WrapI_V<sceKernelInvokeExitCallback>,              "sceKernelInvokeExitCallback",               'i', "",        HLE_KERNEL_SYSCALL },
 	{0X1F88A490, nullptr,                                            "sceKernelRegisterExitCallback",             '?', ""        },
 	{0X24114598, nullptr,                                            "sceKernelUnregisterExitCallback",           '?', ""        },
-	{0XB57D0DEC, nullptr,                                            "sceKernelCheckExitCallback",                '?', ""        },
+	{0XB57D0DEC, &WrapI_V<sceKernelCheckExitCallback>,               "sceKernelCheckExitCallback",                'i', "",        HLE_KERNEL_SYSCALL },
 	{0X032A7938, nullptr,                                            "LoadExecForKernel_032A7938",                '?', ""        },
 	{0X077BA314, nullptr,                                            "LoadExecForKernel_077BA314",                '?', ""        },
 	{0X16A68007, nullptr,                                            "LoadExecForKernel_16A68007",                '?', ""        },
@@ -1884,12 +1886,32 @@ static int sceKernelInitDiscImage() {
 	return hleLogInfo(Log::sceKernel, 0);
 }
 
+static int sceKernelCheckExitCallback() {
+	return __KernelIsExitCallbackPending() ? 1 : 0;
+}
+
+static int sceKernelInvokeExitCallback() {
+	return __KernelInvokeRegisteredExitCallback() ? 1 : 0;
+}
+
+static u32 sceKernelInitForKernel_9F9AE99C(u32 callback, u32 index, u32 resultPtr) {
+	// Firmware either registers a module-init entry via LoadCoreForKernel (index < 4) or
+	// invokes the callback synchronously (index >= 4). HLE has no module-init table and can't
+	// run guest code synchronously, so report that nothing was initialized and skip. result is
+	// written back to resultPtr when one is supplied.
+	if (resultPtr != 0 && Memory::IsValidAddress(resultPtr)) {
+		Memory::WriteUnchecked_U32(0, resultPtr);
+	}
+	return hleLogDebug(Log::sceKernel, 0);
+}
+
 const HLEFunction InitForKernel[] = {
 	{0x27932388, &WrapU_V<sceKernelBootFrom>,                        "sceKernelBootFrom",                         'x', "",       HLE_KERNEL_SYSCALL },
 	{0x7233B5BC, &WrapU_V<sceKernelApplicationType>,                 "sceKernelApplicationType",                  'x', "",       HLE_KERNEL_SYSCALL },
 	{0x2C6E9FE9, &WrapI_I<sceKernelGetChunk>,                        "sceKernelGetChunk",                         'i', "i",      HLE_KERNEL_SYSCALL },
 	{0x9D33A110, &WrapI_V<InitForKernel_9D33A110>,                   "InitForKernel_9D33A110",                    'i', "",       HLE_KERNEL_SYSCALL },
 	{0xA18A4A8B, &WrapI_V<sceKernelInitDiscImage>,                   "sceKernelInitDiscImage",                    'i', "",       HLE_KERNEL_SYSCALL },
+	{0x9F9AE99C, &WrapU_UUU<sceKernelInitForKernel_9F9AE99C>,        "sceKernelInitForKernel_9F9AE99C",            'x', "xxx",    HLE_KERNEL_SYSCALL },
 };
 
 void Register_InitForKernel() {

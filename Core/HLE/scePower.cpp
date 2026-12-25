@@ -736,12 +736,93 @@ static int scePowerSetWakeupCondition(u32 condition) {
 	return hleLogWarning(Log::sceMisc, 0, "UNIMPL");
 }
 
+struct PowerDriverSlot {
+	u32 reserved[4];
+	u64 time = 0;
+	u32 arg2 = 0;
+	u32 arg3 = 0;
+	u32 arg1 = 0;
+	u32 arg0 = 0;
+	u32 callback = 0;
+	u32 callbackGP = 0;
+	bool active = false;
+};
+
+static PowerDriverSlot powerDriverSlots[8];
+
+// The driver's callback registration, with room for eight callbacks. No power events happen in
+// PPSSPP, so the slots only need to accept and reject registrations the way the firmware does.
+static u32 scePower_driver_1BA2FCAE(u32 slot, u32 a1, u32 a2, u32 a3, u32 t0, u32 t1) {
+	if (slot >= ARRAY_SIZE(powerDriverSlots)) {
+		return hleLogError(Log::sceMisc, PSP_POWER_ERROR_INVALID_SLOT, "invalid slot");
+	}
+	PowerDriverSlot &entry = powerDriverSlots[slot];
+	if (t0 != 0 && entry.active) {
+		return hleLogWarning(Log::sceMisc, PSP_POWER_ERROR_TAKEN_SLOT, "slot already in use");
+	}
+	entry.time = (u64)CoreTiming::GetGlobalTimeUs();
+	entry.arg1 = a1;
+	entry.arg2 = a2;
+	entry.arg3 = a3;
+	entry.arg0 = t0;
+	entry.callback = 0x3534;
+	entry.callbackGP = t1;
+	entry.active = false;
+	return hleLogDebug(Log::sceMisc, 0);
+}
+
+static u32 scePower_driver_2509FF3B() {
+	const u32 result = scePowerIsPowerOnline() ? 4 : 3;
+	return hleLogDebug(Log::sceMisc, result);
+}
+
+static u32 scePower_driver_31AEA94C() {
+	return hleLogDebug(Log::sceMisc, scePowerGetBatteryLifePercent());
+}
+
+static u32 scePower_driver_5C1333B7() {
+	return hleLogDebug(Log::sceMisc, 0);
+}
+
+static u32 scePower_driver_7A9EA6DE() {
+	const int status = scePowerGetBatteryChargingStatus();
+	if ((u32)(status - 2) < 2) {
+		return hleLogDebug(Log::sceMisc, 0);
+	}
+	return hleLogDebug(Log::sceMisc, status);
+}
+
+static u32 scePower_driver_872F4ECE() {
+	return hleLogDebug(Log::sceMisc, scePowerIsPowerOnline());
+}
+
+static u32 scePower_driver_88C79735() {
+	return hleLogDebug(Log::sceMisc, scePowerIsSuspendRequired());
+}
+
+static u32 scePower_driver_8C873AA7() {
+	return hleLogDebug(Log::sceMisc, scePowerIsBatteryExist() ? 1 : 0);
+}
+
+static u32 scePower_driver_FA651CE1() {
+	return hleLogDebug(Log::sceMisc, scePowerIsLowBattery() ? 1 : 0);
+}
+
 const HLEFunction scePower_driver[] = {
 	{0X5F5006D2, &WrapI_V<scePower_driver_5F5006D2>,          "scePower_driver_5F5006D2",          'i', ""   },
 	{0XBA566CD0, &WrapI_U<scePowerSetWakeupCondition>,        "scePowerSetWakeupCondition",        'i', "x"  },
 	{0X469989AD, &WrapU_UUU<scePowerSetClockFrequency>,       "scePowerSetClockFrequency630",      'x', "xxx"},
 	{0X315B8CB6, &WrapI_I<scePowerUnregisterCallback>,        "scePowerUnregisterCallback",        'i', "i"  },
 	{0X766CD857, &WrapI_II<scePowerRegisterCallback>,         "scePowerRegisterCallback",          'i', "ii" },
+	{0X1BA2FCAE, &WrapU_UUUUUU<scePower_driver_1BA2FCAE>,     "scePower_driver_1BA2FCAE",          'x', "xxxxxx"},
+	{0X2509FF3B, &WrapU_V<scePower_driver_2509FF3B>,           "scePowerGetBacklightMaximum",       'x', ""   },
+	{0X31AEA94C, &WrapU_V<scePower_driver_31AEA94C>,           "scePower_driver_31AEA94C",          'x', ""   },
+	{0X5C1333B7, &WrapU_V<scePower_driver_5C1333B7>,           "scePower_driver_5C1333B7",          'x', ""   },
+	{0X7A9EA6DE, &WrapU_V<scePower_driver_7A9EA6DE>,           "scePower_driver_7A9EA6DE",          'x', ""   },
+	{0X872F4ECE, &WrapU_V<scePower_driver_872F4ECE>,           "scePower_driver_872F4ECE",          'x', ""   },
+	{0X88C79735, &WrapU_V<scePower_driver_88C79735>,           "scePower_driver_88C79735",          'x', ""   },
+	{0X8C873AA7, &WrapU_V<scePower_driver_8C873AA7>,           "scePower_driver_8C873AA7",          'x', ""   },
+	{0XFA651CE1, &WrapU_V<scePower_driver_FA651CE1>,           "scePower_driver_FA651CE1",          'x', ""   },
 };
 
 void Register_scePower_driver() {

@@ -1192,6 +1192,41 @@ void Register_sceRtc()
 // Covering the older two matters for the VSH: without the HLE, sceVshBridge_Driver's alarm
 // call lands in the real rtc.prx, which goes on into syscon.prx and blocks forever on a
 // SceSysconSync semaphore that never gets signalled.
+static u32 rtcDriverConf[4] = {0, 0, 0, 0};
+static u32 rtcDriverSecureMode = 0;
+
+static int sceRtcDriver_4E267E02(u32 dstPtr, u32 srcPtr) {
+	if (!Memory::IsValidRange(dstPtr, 8) || !Memory::IsValidRange(srcPtr, 8)) {
+		return hleLogError(Log::sceRtc, 0x80000023, "bad address");
+	}
+	// The driver adds the configured local-time offset (in minutes).
+	const s64 minutes = (s32)rtcDriverConf[2];
+	return sceRtcTickAddMinutes(dstPtr, srcPtr, (u64)minutes);
+}
+
+static u32 sceRtcDriver_CEEF238F(u32 tickPtr) {
+	if (!Memory::IsValidRange(tickPtr, 8)) {
+		return hleLogError(Log::sceRtc, 0x80000023, "bad address");
+	}
+	if (rtcDriverSecureMode == 0) {
+		Memory::WriteUnchecked_U32(0xB3A14000, tickPtr);
+		Memory::WriteUnchecked_U32(0x00DDDEF8, tickPtr + 4);
+		return 0x80000001;
+	}
+	const u64 tick = __RtcGetCurrentTick();
+	Memory::WriteUnchecked_U32((u32)tick, tickPtr);
+	Memory::WriteUnchecked_U32((u32)(tick >> 32), tickPtr + 4);
+	return 0;
+}
+
+static u32 sceRtcDriver_DFF30673(u32 a0, u32 a1, u32 a2, u32 a3) {
+	rtcDriverConf[0] = a0;
+	rtcDriverConf[1] = a1;
+	rtcDriverConf[2] = a2;
+	rtcDriverConf[3] = a3;
+	return hleLogDebug(Log::sceRtc, 0);
+}
+
 const HLEFunction sceRtc_driver[] = {
 	{0XE09880CF, &WrapI_UU<sceRtcSetAlarmTick>,            "sceRtcSetAlarmTick",             'i', "xx" },
 	// NOTE: new entries go at the end - the syscall opcode in a savestate is an index into this array.
@@ -1204,6 +1239,11 @@ const HLEFunction sceRtc_driver[] = {
 	// 3.51 and older didn't renumber it for kernel mode at all - the driver library exports it
 	// under the same NID as the user-mode one.
 	{0X7D1FBED3, &WrapI_UU<sceRtcSetAlarmTick>,            "sceRtcSetAlarmTick",             'i', "xx" },  // 2.71 - 3.51
+	{0X4E267E02, &WrapI_UU<sceRtcDriver_4E267E02>,         "sceRtcConvertUtcToLocalTime",    'i', "xx" },
+	{0X9012B140, &WrapU_U<sceRtcGetCurrentClockLocalTime>, "sceRtcGetCurrentClockLocalTime", 'x', "x" },
+	{0XCEEF238F, &WrapU_U<sceRtcDriver_CEEF238F>,          "sceRtcGetCurrentSecureTick",     'x', "x" },
+	{0XDFF30673, &WrapU_UUUU<sceRtcDriver_DFF30673>,       "sceRtcSetConf",                  'x', "xxxx" },
+	{0XE7B3ABF4, &WrapU_UU<sceRtcSetTick>,                 "sceRtcSetTick",                  'x', "xx" },
 };
 
 void Register_sceRtc_driver()

@@ -51,3 +51,5 @@ u32 __UmdDiscType();
 bool getUMDReplacePermit();
 
 void Register_sceUmdUser();
+void Register_sceNp9660_driver();
+void Register_sceUmdMan_driver();

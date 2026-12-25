@@ -78,6 +78,8 @@ double __DisplayGetLagSyncBehindPeak();
 void __DisplayRestartLagSyncClock();
 
 void Register_sceDisplay_driver();
+void Register_sceDve_driver();
+void Register_sceLcdc_driver();
 void __DisplayWaitForVblanks(const char* reason, int vblanks, bool callbacks = false);
 
 // Kinda hacky, but what can you do... we can't pass it through the jit etc.

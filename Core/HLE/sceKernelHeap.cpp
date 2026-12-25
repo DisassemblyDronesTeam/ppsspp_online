@@ -271,6 +271,29 @@ static int SysMemForKernel_310802A9(u32 func) {
 	return hleLogInfo(Log::sceKernel, 0);
 }
 
+static u32 g_sysMemInfo[2];
+static u32 g_sysMemFlags;
+
+static int SysMemForKernel_2A8B8B2D(u32 infoPtr) {
+	if (infoPtr != 0) {
+		if (!Memory::IsValidRange(infoPtr, 8)) {
+			return hleLogError(Log::sceKernel, SCE_KERNEL_ERROR_ILLEGAL_ADDR);
+		}
+		g_sysMemInfo[0] = Memory::ReadUnchecked_U32(infoPtr);
+		g_sysMemInfo[1] = Memory::ReadUnchecked_U32(infoPtr + 4);
+	} else {
+		g_sysMemInfo[0] = 0;
+		g_sysMemInfo[1] = 0;
+	}
+	g_sysMemFlags |= 0x80000;
+	return hleLogDebug(Log::sceKernel, 0);
+}
+
+static int SysMemForKernel_53D50AC2(u32 key) {
+	// The system memory manager's lookup table is not modelled; report the same "not found" error.
+	return hleLogDebug(Log::sceKernel, 0x800200d6);
+}
+
 const HLEFunction SysMemForKernel[] = {
 	{ 0X96A3CE2C, &WrapI_U<sceKernelSetRebootKernel>,              "sceKernelSetRebootKernel",           'i', "x",     HLE_KERNEL_SYSCALL },
 	{ 0X1404C1AA, &WrapI_I<sceKernelSetUmdCacheOn>,                "sceKernelSetUmdCacheOn",             'i', "i",     HLE_KERNEL_SYSCALL },
@@ -311,6 +334,8 @@ const HLEFunction SysMemForKernel[] = {
 	{ 0x1AB50974, &WrapI_II<sceKernelJointMemoryBlock>,            "sceKernelJointMemoryBlock",           'i', "ii",    HLE_KERNEL_SYSCALL },
 	{ 0xC1A26C6F, &WrapI_I<sceKernelFreePartitionMemory>,          "sceKernelFreePartitionMemory",        'i', "i",     HLE_KERNEL_SYSCALL },
 	{ 0xE860BE8F, &WrapI_IU<sceKernelQueryMemoryBlockInfo>,        "sceKernelQueryMemoryBlockInfo",       'i', "ix",    HLE_KERNEL_SYSCALL },
+	{ 0x2A8B8B2D, &WrapI_U<SysMemForKernel_2A8B8B2D>,              "SysMemForKernel_2A8B8B2D",            'i', "x",     HLE_KERNEL_SYSCALL },
+	{ 0x53D50AC2, &WrapI_U<SysMemForKernel_53D50AC2>,              "SysMemForKernel_53D50AC2",            'i', "x",     HLE_KERNEL_SYSCALL },
 };
 
 void Register_SysMemForKernel() {

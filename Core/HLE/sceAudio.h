@@ -150,4 +150,6 @@ int sceAudioRoutingSetVolumeMode(int mode);
 int sceAudioRoutingGetVolumeMode();
 
 void Register_sceAudio();
+void Register_sceAudio_driver();
+void Register_sceCodec_driver();
 

@@ -95,6 +95,90 @@ static u32 sceHprm_driver_DC895B2B() {
 	return hleLogWarning(Log::sceMisc, 0, "UNIMPL");
 }
 
+static u32 hprmModel[4] = { 1, 1, 0, 0 };
+static u8 hprmKeyState = 0;
+static u8 hprmRawState = 0;
+static u8 hprmPeekState = 0;
+static u32 hprmCallback = 0;
+static u32 hprmCallbackArg = 0;
+static u32 hprmCallbackGP = 0;
+static u32 hprmValueA = 0;
+static u32 hprmValueB = 0;
+static u32 hprmByteState = 0;
+static u32 hprmEventState = 0;
+
+static u32 sceHprmDriverGetModel(u32 a0, u32 a1, u32 a2, u32 a3) {
+	if (!hprmModel[1]) {
+		return 0x80000025;
+	}
+	if (a0 && Memory::IsValidRange(a0, 4))
+		Memory::WriteUnchecked_U32(hprmModel[0], a0);
+	if (a1 && Memory::IsValidRange(a1, 4))
+		Memory::WriteUnchecked_U32(hprmModel[1], a1);
+	if (a2 && Memory::IsValidRange(a2, 4))
+		Memory::WriteUnchecked_U32(hprmModel[2], a2);
+	if (a3 && Memory::IsValidRange(a3, 4))
+		Memory::WriteUnchecked_U32(hprmModel[3], a3);
+	return hleLogDebug(Log::HLE, 0);
+}
+
+static u32 sceHprmDriver_301063CC(u32 a0, u32 a1) {
+	u32 old = hprmKeyState;
+	u32 low = (a0 & 0x80000000u) ? (old & 3) : (a0 & 3);
+	u32 high;
+	if (a1 & 0x80000000u)
+		high = old & 4;
+	else
+		high = (a1 == 0) ? 0 : 4;
+	hprmKeyState = (u8)(low | high);
+	return hleLogDebug(Log::HLE, old);
+}
+
+static u32 sceHprmDriver_1C3525DD() {
+	return 0;
+}
+
+static u32 sceHprmDriver_370DDC12() {
+	return hprmPeekState;
+}
+
+static u32 sceHprmDriver_8AEC8EE9(u32 callback, u32 arg) {
+	hprmCallback = callback;
+	hprmCallbackArg = arg;
+	hprmCallbackGP = currentMIPS ? currentMIPS->r[MIPS_REG_GP] : 0;
+	return hleLogDebug(Log::HLE, 0);
+}
+
+static u32 sceHprmDriver_8C728BB4(u32 outA, u32 outB) {
+	if (outA && Memory::IsValidRange(outA, 4))
+		Memory::WriteUnchecked_U32(hprmByteState, outA);
+	if (outB && Memory::IsValidRange(outB, 4))
+		Memory::WriteUnchecked_U32(hprmValueA, outB);
+	hprmByteState = 0;
+	hprmValueA = 0;
+	return hleLogDebug(Log::HLE, 0);
+}
+
+static u32 sceHprmDriver_9BDE174B() {
+	return hprmValueB;
+}
+
+static int sceHprmDriver_AD158331() {
+	return (s32)(s8)hprmRawState;
+}
+
+static u32 sceHprmDriver_B2BEADB8() {
+	return hprmValueA;
+}
+
+static int sceHprmDriver_EFCFD0C5() {
+	return (s32)(s8)hprmPeekState;
+}
+
+static int sceHprmDriver_FA4A25A7() {
+	return (int)(s32)(s8)hprmKeyState;
+}
+
 const HLEFunction sceHprm_driver[] =
 {
 	{0XE9B776BE, &WrapU_U<sceHprmReadLatch>, "sceHprmReadLatch", 'x', "x"},
@@ -115,6 +199,18 @@ const HLEFunction sceHprm_driver[] =
 	{0XF0AA1FB9, &WrapU_U<sceHprmReadLatch>, "sceHprmReadLatch", 'x', "x"},  // 3.71
 	// Same story as sceRtc_driver: 3.51 and older export it to kernel mode under the user-mode NID.
 	{0X40D2F9F0, &WrapU_U<sceHprmReadLatch>, "sceHprmReadLatch", 'x', "x"},  // 1.50 - 3.51
+	{0X0B83352B, &WrapU_UUUU<sceHprmDriverGetModel>, "sceHprmGetModel", 'x', "xxxx" },
+	{0X1910B327, &WrapU_U<sceHprmPeekCurrentKey>, "sceHprmPeekCurrentKey", 'x', "x" },
+	{0X1C3525DD, &WrapU_V<sceHprmDriver_1C3525DD>, "sceHprm_driver_1C3525DD", 'x', "" },
+	{0X301063CC, &WrapU_UU<sceHprmDriver_301063CC>, "sceHprm_driver_301063CC", 'x', "xx" },
+	{0X370DDC12, &WrapU_V<sceHprmDriver_370DDC12>, "sceHprm_driver_370DDC12", 'x', "" },
+	{0X8AEC8EE9, &WrapU_UU<sceHprmDriver_8AEC8EE9>, "sceHprm_driver_8AEC8EE9", 'x', "xx" },
+	{0X8C728BB4, &WrapU_UU<sceHprmDriver_8C728BB4>, "sceHprm_driver_8C728BB4", 'x', "xx" },
+	{0X9BDE174B, &WrapU_V<sceHprmDriver_9BDE174B>, "sceHprm_driver_9BDE174B", 'x', "" },
+	{0XAD158331, &WrapI_V<sceHprmDriver_AD158331>, "sceHprm_driver_AD158331", 'i', "" },
+	{0XB2BEADB8, &WrapU_V<sceHprmDriver_B2BEADB8>, "sceHprm_driver_B2BEADB8", 'x', "" },
+	{0XEFCFD0C5, &WrapI_V<sceHprmDriver_EFCFD0C5>, "sceHprm_driver_EFCFD0C5", 'i', "" },
+	{0XFA4A25A7, &WrapI_V<sceHprmDriver_FA4A25A7>, "sceHprm_driver_FA4A25A7", 'i', "" },
 };
 
 void Register_sceHprm_driver()

@@ -185,6 +185,20 @@ static u32 sceVaudio_504E4745(int param) {
 	return hleLogDebug(Log::sceAudio, 0);
 }
 
+static u32 vaudioDriverEffectType = 0;
+
+// vaudio.prx's effect switch. It waits on its own semaphore, updates the ME only when the
+// effect type changes, and hands back the caller's second argument.
+static u32 sceVaudio_driver_A3B71098(u32 effectType, u32 result) {
+	if (effectType >= 5) {
+		return hleLogError(Log::sceAudio, 0x80000102, "bad effect type");
+	}
+	if (vaudioDriverEffectType != effectType) {
+		vaudioDriverEffectType = effectType;
+	}
+	return hleLogDebug(Log::sceAudio, result);
+}
+
 const HLEFunction sceVaudio[] = {
 	{0X8986295E, &WrapU_IU<sceVaudioOutputBlocking>, "sceVaudioOutputBlocking",     'x', "ix" },
 	{0X03B6807D, &WrapU_III<sceVaudioChReserve>,     "sceVaudioChReserve",          'x', "iii"},
@@ -194,6 +208,7 @@ const HLEFunction sceVaudio[] = {
 	{0X504E4745, &WrapU_I<sceVaudio_504E4745>,       "sceVaudio_504E4745",          'x', "x"  },
 	{0X27ACC20B, &WrapU_III<sceVaudioChReserveBuffering>, "sceVaudioChReserveBuffering", 'x', "iii"},
 	{0XE8E78DC8, &WrapU_III<sceVaudio_E8E78DC8>,     "sceVaudio_E8E78DC8",          'x', "iii"},
+	{0XA3B71098, &WrapU_UU<sceVaudio_driver_A3B71098>, "sceVaudio_driver_A3B71098", 'x', "xx" },
 };
 
 void Register_sceVaudio() {
