@@ -1,0 +1,46 @@
+name: Build Windows x64
+
+on:
+  push:
+    branches:
+      - Android
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    name: Build Windows x64 Release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Build PPSSPPWindows
+        shell: pwsh
+        run: |
+          $installPath = & "C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $msbuild = "$installPath\MSBuild\Current\Bin\MSBuild.exe"
+          & $msbuild "Windows\PPSSPP.sln" /t:PPSSPPWindows /p:Configuration=Release /p:Platform=x64 /m /p:BuildInParallel=true /verbosity:minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package build
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force ppsspp | Out-Null
+          Copy-Item PPSSPPWindows64.exe ppsspp\
+          Copy-Item README.md ppsspp\
+          Copy-Item assets ppsspp\assets -Recurse
+          Get-ChildItem -Path ppsspp\assets -Recurse -Force -File -Filter .git | Remove-Item -Force -ErrorAction SilentlyContinue
+          Get-ChildItem ppsspp
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ppsspp-windows-x64
+          path: ppsspp/
+          if-no-files-found: error
