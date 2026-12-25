@@ -110,6 +110,11 @@ void Register_sceWlanDrv();
 void Register_sceNetUpnp();
 void Register_sceNetIfhandle();
 void Register_sceIdStorage_driver();
+void Register_sceNetApctl_lib2();
+void Register_sceNetApctl_internal_user();
+void Register_sceNetWispr();
+void Register_sceBSMan();
+void Register_vsh();
 
 void __NetInit();
 void __NetShutdown();

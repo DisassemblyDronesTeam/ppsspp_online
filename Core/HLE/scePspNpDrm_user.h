@@ -5,6 +5,7 @@
 class PointerWrap;
 
 void Register_sceNpDrm();
+void Register_scePspNpDrm_driver();
 void __NpDrmInit();
 void __NpDrmDoState(PointerWrap &p);
 

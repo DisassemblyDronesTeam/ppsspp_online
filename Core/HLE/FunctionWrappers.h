@@ -599,6 +599,12 @@ template<auto func> void WrapI_CUUU(MIPSState *mips) {
 	RETURN(retval);
 }
 
+template<auto func> void WrapI_CUUUU(MIPSState *mips) {
+	int retval = HLECall<int(const char *, u32, u32, u32, u32), func>(mips, Memory::GetCharPointer(PARAM(0)), PARAM(1), PARAM(2),
+			PARAM(3), PARAM(4));
+	RETURN(retval);
+}
+
 template<auto func> void WrapI_CCII(MIPSState *mips) {
 	int retval = HLECall<int(const char *, const char*, int, int), func>(mips, Memory::GetCharPointer(PARAM(0)), Memory::GetCharPointer(PARAM(1)), PARAM(2), PARAM(3));
 	RETURN(retval);

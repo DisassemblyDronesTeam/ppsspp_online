@@ -197,6 +197,10 @@ bool NpDrmDeriveModuleKey(const u8 *edatHeader, u8 *keyOut) {
 	return true;
 }
 
+static int sceNpDrmSetDebugMode(int debugMode) {
+	return hleLogDebug(Log::sceIo, 0, "debugMode=%d", debugMode);
+}
+
 const HLEFunction sceNpDrm[] = {
 	{0XA1336091, &WrapI_U<sceNpDrmSetLicenseeKey>,   "sceNpDrmSetLicenseeKey",   'i', "x"},
 	{0X9B745542, &WrapI_V<sceNpDrmClearLicenseeKey>, "sceNpDrmClearLicenseeKey", 'i', "" },
@@ -204,9 +208,14 @@ const HLEFunction sceNpDrm[] = {
 	{0X08D98894, &WrapI_U<sceNpDrmEdataSetupKey>,    "sceNpDrmEdataSetupKey",    'i', "x"},
 	{0X219EF5CC, &WrapI_U<sceNpDrmEdataGetDataSize>, "sceNpDrmEdataGetDataSize", 'i', "x"},
 	{0X2BAA4294, &WrapI_V<sceNpDrmOpen>,             "sceNpDrmOpen",             'i', "" },
+	{0X2D88879A, &WrapI_I<sceNpDrmSetDebugMode>,     "sceNpDrmSetDebugMode",     'i', "i"},
 };
 
 void Register_sceNpDrm() {
 	RegisterHLEModule("sceNpDrm", ARRAY_SIZE(sceNpDrm), sceNpDrm);
 	RegisterHLEModule("scePspNpDrm_user", ARRAY_SIZE(sceNpDrm), sceNpDrm);
+}
+
+void Register_scePspNpDrm_driver() {
+	RegisterHLEModule("scePspNpDrm_driver", ARRAY_SIZE(sceNpDrm), sceNpDrm);
 }

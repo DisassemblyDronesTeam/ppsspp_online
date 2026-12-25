@@ -51,6 +51,7 @@
 #include "Core/HLE/sceUtility.h"
 #include "Core/HLE/sceNet.h"
 #include "Core/HLE/sceNetAdhoc.h"
+#include "Core/HLE/sceReg.h"
 
 #include "Core/Dialog/PSPDialog.h"
 #include "Core/Dialog/PSPSaveDialog.h"
@@ -1176,6 +1177,45 @@ static int sceUtilityNetconfGetStatus() {
 	return hleLogVerbose(Log::sceUtility, status, "status: %s", UtilityDialogStatusToString(status));
 }
 
+static int sceUtilityGetAuthString(u32 outPtr, const char *key) {
+	std::string value;
+	RegGetGoMessengerString(key, &value);
+	if (Memory::IsValidRange(outPtr, 64)) {
+		u8 zeros[64] = {};
+		Memory::MemcpyUnchecked(outPtr, zeros, 64);
+		const size_t len = std::min<size_t>(value.size(), 63);
+		if (len > 0) {
+			Memory::MemcpyUnchecked(outPtr, value.data(), (u32)len);
+		}
+		NotifyMemInfo(MemBlockFlags::WRITE, outPtr, 64, "UtilityAuth");
+	}
+	return hleLogDebug(Log::sceUtility, 0);
+}
+
+static int sceUtilitySetAuthString(const char *value, const char *key) {
+	if (value) {
+		const size_t len = strnlen(value, 63);
+		RegSetGoMessengerString(key, std::string(value, len));
+	}
+	return hleLogDebug(Log::sceUtility, 0);
+}
+
+static int sceUtilityGetAuthName(u32 outPtr) {
+	return sceUtilityGetAuthString(outPtr, "auth_name");
+}
+
+static int sceUtilityGetAuthKey(u32 outPtr) {
+	return sceUtilityGetAuthString(outPtr, "auth_key");
+}
+
+static int sceUtilitySetAuthName(const char *value) {
+	return sceUtilitySetAuthString(value, "auth_name");
+}
+
+static int sceUtilitySetAuthKey(const char *value) {
+	return sceUtilitySetAuthString(value, "auth_key");
+}
+
 /**
 * Check existence of a Net Configuration
 *
@@ -1971,10 +2011,10 @@ const HLEFunction sceUtility[] = {
 	{0X417BED54, nullptr,                                          "sceNetplayDialogUpdate",                 '?', ""   },
 	{0XB6CEE597, nullptr,                                          "sceNetplayDialogGetStatus",              '?', ""   },
 
-	{0X28D35634, nullptr,                                          "sceUtility_28D35634",                    '?', ""   }, // jpcsp: getAuthName(char *authNameOut64)
-	{0X70267ADF, nullptr,                                          "sceUtility_70267ADF",                    '?', ""   }, // jpcsp: setAuthKey(const char *authKey64)
-	{0XECE1D3E5, nullptr,                                          "sceUtility_ECE1D3E5",                    '?', ""   }, // jpcsp: setAuthName(const char *authName64)
-	{0XEF3582B2, nullptr,                                          "sceUtility_EF3582B2",                    '?', ""   }, // jpcsp: getAuthKey(char *authKeyOut64)
+	{0X28D35634, &WrapI_U<sceUtilityGetAuthName>,                   "sceUtilityGetAuthName",                  'i', "x"  }, // jpcsp: getAuthName(char *authNameOut64)
+	{0X70267ADF, &WrapI_C<sceUtilitySetAuthKey>,                    "sceUtilitySetAuthKey",                   'i', "s"  }, // jpcsp: setAuthKey(const char *authKey64)
+	{0XECE1D3E5, &WrapI_C<sceUtilitySetAuthName>,                   "sceUtilitySetAuthName",                  'i', "s"  }, // jpcsp: setAuthName(const char *authName64)
+	{0XEF3582B2, &WrapI_U<sceUtilityGetAuthKey>,                    "sceUtilityGetAuthKey",                   'i', "x"  }, // jpcsp: getAuthKey(char *authKeyOut64)
 
 	{0x05e242a1, nullptr,                                          "sceUtility_05e242a1",                    '?', ""   },
 	{0x644b513b, nullptr,                                          "sceUtility_644b513b",                    '?', ""   },

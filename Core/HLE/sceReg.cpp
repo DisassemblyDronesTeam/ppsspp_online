@@ -1277,6 +1277,34 @@ static const KeyValue *LookupCategoryKey(const KeyValue *keyvals, const char *na
 	return nullptr;
 }
 
+bool RegGetGoMessengerString(const char *name, std::string *value) {
+	if (!name || !value) {
+		return false;
+	}
+	int count = 0;
+	const KeyValue *keyvals = LookupCategory("CONFIG/NETWORK/GO_MESSENGER", &count);
+	const KeyValue *key = LookupCategoryKey(keyvals, name, count);
+	if (!key || key->type != ValueType::STR) {
+		value->clear();
+		return false;
+	}
+	*value = key->strValue ? key->strValue : "";
+	return true;
+}
+
+void RegSetGoMessengerString(const char *name, const std::string &value) {
+	if (!name) {
+		return;
+	}
+	OverlayValue overlay;
+	overlay.type = ValueType::STR;
+	overlay.str = value;
+	overlay.str.push_back('\0');
+	overlay.intValue = (int)overlay.str.size();
+	g_overlay["CONFIG/NETWORK/GO_MESSENGER"][name] = overlay;
+	InvalidateMergedCache();
+}
+
 void __RegDoState(PointerWrap &p) {
 	auto s = p.Section("sceReg", 0, 4);
 	if (!s) {

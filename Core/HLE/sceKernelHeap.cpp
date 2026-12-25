@@ -308,6 +308,9 @@ const HLEFunction SysMemForKernel[] = {
 	{ 0x22A114DC, &WrapU_UUU<sceKernelMemset32>,                   "sceKernelMemset32",                  'x', "xxx",   HLE_KERNEL_SYSCALL },
 	{ 0xA03CB480, &WrapI_U<SysMemForKernel_A03CB480>,             "SysMemForKernel_A03CB480",            'i', "x",     HLE_KERNEL_SYSCALL },
 	{ 0x7FF2F35A, &WrapI_U<SysMemForKernel_7FF2F35A>,             "SysMemForKernel_7FF2F35A",            'i', "x",     HLE_KERNEL_SYSCALL },
+	{ 0x1AB50974, &WrapI_II<sceKernelJointMemoryBlock>,            "sceKernelJointMemoryBlock",           'i', "ii",    HLE_KERNEL_SYSCALL },
+	{ 0xC1A26C6F, &WrapI_I<sceKernelFreePartitionMemory>,          "sceKernelFreePartitionMemory",        'i', "i",     HLE_KERNEL_SYSCALL },
+	{ 0xE860BE8F, &WrapI_IU<sceKernelQueryMemoryBlockInfo>,        "sceKernelQueryMemoryBlockInfo",       'i', "ix",    HLE_KERNEL_SYSCALL },
 };
 
 void Register_SysMemForKernel() {

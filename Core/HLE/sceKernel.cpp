@@ -1880,11 +1880,16 @@ static int InitForKernel_9D33A110() {
 	return hleLogWarning(Log::sceKernel, 0, "UNIMPL");
 }
 
+static int sceKernelInitDiscImage() {
+	return hleLogInfo(Log::sceKernel, 0);
+}
+
 const HLEFunction InitForKernel[] = {
 	{0x27932388, &WrapU_V<sceKernelBootFrom>,                        "sceKernelBootFrom",                         'x', "",       HLE_KERNEL_SYSCALL },
 	{0x7233B5BC, &WrapU_V<sceKernelApplicationType>,                 "sceKernelApplicationType",                  'x', "",       HLE_KERNEL_SYSCALL },
 	{0x2C6E9FE9, &WrapI_I<sceKernelGetChunk>,                        "sceKernelGetChunk",                         'i', "i",      HLE_KERNEL_SYSCALL },
 	{0x9D33A110, &WrapI_V<InitForKernel_9D33A110>,                   "InitForKernel_9D33A110",                    'i', "",       HLE_KERNEL_SYSCALL },
+	{0xA18A4A8B, &WrapI_V<sceKernelInitDiscImage>,                   "sceKernelInitDiscImage",                    'i', "",       HLE_KERNEL_SYSCALL },
 };
 
 void Register_InitForKernel() {

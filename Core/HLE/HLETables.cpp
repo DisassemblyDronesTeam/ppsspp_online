@@ -482,6 +482,14 @@ void RegisterAllModules() {
 	Register_sceSuspendForKernel();
 	Register_sceReg_driver();
 
+	// New module aliases need to stay at the very end for savestates.
+	Register_scePspNpDrm_driver();
+	Register_sceNetApctl_lib2();
+	Register_sceNetApctl_internal_user();
+	Register_sceNetWispr();
+	Register_sceBSMan();
+	Register_vsh();
+
 	// Not ready to enable this due to apparent softlocks in Patapon 3.
 	// Register_sceNpMatching2();
 }

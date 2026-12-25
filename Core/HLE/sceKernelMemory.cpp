@@ -982,6 +982,40 @@ u32 sceKernelGetBlockHeadAddr(SceUID id) {
 	}
 }
 
+bool KernelMemoryBlockExists(SceUID id) {
+	u32 error;
+	return kernelObjects.Get<PartitionMemoryBlock>(id, error) != nullptr;
+}
+
+int sceKernelQueryMemoryBlockInfo(SceUID id, u32 infoPtr) {
+	if (!Memory::IsValidRange(infoPtr, 56)) {
+		return hleLogError(Log::sceKernel, -1, "invalid info pointer");
+	}
+	u32 error;
+	PartitionMemoryBlock *block = kernelObjects.Get<PartitionMemoryBlock>(id, error);
+	if (!block) {
+		return hleLogError(Log::sceKernel, -1, "invalid block id %d", id);
+	}
+	const u32 size = Memory::ReadUnchecked_U32(infoPtr);
+	const u32 memSize = block->alloc ? block->alloc->GetBlockSizeFromAddress(block->address) : 0;
+	Memory::WriteUnchecked_U32(size, infoPtr);
+	Memory::MemcpyUnchecked(infoPtr + 4, block->name, 32);
+	Memory::WriteUnchecked_U32(0, infoPtr + 0x24);
+	Memory::WriteUnchecked_U32(block->address, infoPtr + 0x28);
+	Memory::WriteUnchecked_U32(memSize, infoPtr + 0x2C);
+	Memory::WriteUnchecked_U32(0, infoPtr + 0x30);
+	Memory::WriteUnchecked_U32(0, infoPtr + 0x34);
+	NotifyMemInfo(MemBlockFlags::WRITE, infoPtr, 56, "QueryMemoryBlockInfo");
+	return hleLogDebug(Log::sceKernel, 0, "id=%d addr=%08x size=%08x", id, block->address, memSize);
+}
+
+int sceKernelJointMemoryBlock(SceUID id1, SceUID id2) {
+	if (!KernelMemoryBlockExists(id1) || !KernelMemoryBlockExists(id2)) {
+		return hleLogError(Log::sceKernel, SCE_KERNEL_ERROR_UNKNOWN_UID, "invalid block ids %d, %d", id1, id2);
+	}
+	return hleLogDebug(Log::sceKernel, id1, "%d + %d", id1, id2);
+}
+
 static int sceKernelPrintf(MIPSState *mips, const char *formatString) {
 	if (!formatString)
 		return -1;

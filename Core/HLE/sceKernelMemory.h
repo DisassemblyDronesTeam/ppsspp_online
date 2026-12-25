@@ -233,3 +233,6 @@ void Register_SysMemUserForUser();
 int sceKernelAllocPartitionMemory(int partition, const char *name, int type, u32 size, u32 addr);
 int sceKernelFreePartitionMemory(SceUID id);
 u32 sceKernelGetBlockHeadAddr(SceUID id);
+bool KernelMemoryBlockExists(SceUID id);
+int sceKernelQueryMemoryBlockInfo(SceUID id, u32 infoPtr);
+int sceKernelJointMemoryBlock(SceUID id1, SceUID id2);

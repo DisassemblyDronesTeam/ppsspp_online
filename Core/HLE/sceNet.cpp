@@ -1999,6 +1999,14 @@ static int sceNetApctl_lib2_C20A144C(MIPSState *mips, int connIndex, u32 ps3MacA
 	return sceNetApctlConnect(mips, connIndex);
 }
 
+static int sceNetApctl_lib2_3895B348(u32 arg) {
+	return hleLogDebug(Log::sceNet, 0, "arg=%08x", arg);
+}
+
+static int sceNetApctl_lib2_6D802E3F() {
+	return hleLogDebug(Log::sceNet, 0);
+}
+
 static int sceNetUpnpInit(int unknown1,int unknown2) {
 	return hleLogError(Log::sceNet, 0, "UNIMPL");
 }
@@ -2017,6 +2025,54 @@ static int sceNetUpnpTerm() {
 
 static int sceNetUpnpGetNatInfo() {
 	return hleLogError(Log::sceNet, 0, "UNIMPL");
+}
+
+static int sceNetUpnp_1038E77A(u32 infoPtr) {
+	if (Memory::IsValidRange(infoPtr, 48)) {
+		Memory::Memset(infoPtr, 0, 48, "NetUpnp");
+		Memory::WriteUnchecked_U32(1, infoPtr + 4);
+	}
+	return hleLogDebug(Log::sceNet, 0);
+}
+
+static int sceNetUpnp_8513C6D1(u32 a0, u32 a1, u32 a2) {
+	return hleLogDebug(Log::sceNet, 0);
+}
+
+static int sceNetUpnp_FDA78483() {
+	return hleLogDebug(Log::sceNet, 0);
+}
+
+static int sceNetUpnp_74A51211(u32 handle) {
+	return hleLogDebug(Log::sceNet, 0, "handle=%08x", handle);
+}
+
+static int sceNetWispr_19235F8C(u32 a0) {
+	return hleLogDebug(Log::sceNet, 0);
+}
+
+static int sceNetWispr_757BDC9F() {
+	return hleLogDebug(Log::sceNet, 0);
+}
+
+static int sceNetWispr_BC05EC73() {
+	return hleLogDebug(Log::sceNet, 0);
+}
+
+static int sceNetWispr_BD745B6D(u32 a0, u32 a1, u32 a2, u32 a3, u32 t0) {
+	return hleLogDebug(Log::sceNet, 0);
+}
+
+static int sceBSMan_93274AD7() {
+	return hleLogDebug(Log::sceNet, 1);
+}
+
+static int sceBSMan_ED295515() {
+	return hleLogDebug(Log::sceNet, 1);
+}
+
+static int vsh_F9C0F933(u32 a0) {
+	return hleLogDebug(Log::sceNet, 0);
 }
 
 static int sceNetGetDropRate(u32 dropRateAddr, u32 dropDurationAddr) {
@@ -2071,6 +2127,8 @@ const HLEFunction sceNetApctl[] = {
 	{0XC20A144C, &WrapI_IU<sceNetApctl_lib2_C20A144C>,          "sceNetApctl_lib2_C20A144C",       'i', "ix"   },
 	// Fake function for PPSSPP's use.
 	{0X756E6F10, &WrapV_V<__NetApctlCallbacks>,                 "__NetApctlCallbacks",             'v', ""     },
+	{0X3895B348, &WrapI_U<sceNetApctl_lib2_3895B348>,           "sceNetApctl_lib2_3895B348",       'i', "x"    },
+	{0X6D802E3F, &WrapI_V<sceNetApctl_lib2_6D802E3F>,           "sceNetApctl_lib2_6D802E3F",       'i', ""     },
 };
 
 // The same functions as pspnet_apctl.prx exports them to the VSH (its netconf plugin, which the
@@ -2096,11 +2154,31 @@ const HLEFunction sceNetUpnp[] = {
 	{0X3E32ED9E, &WrapI_V<sceNetUpnpStop>,           "sceNetUpnpStop",                  'i', ""     },
 	{0X540491EF, &WrapI_V<sceNetUpnpTerm>,           "sceNetUpnpTerm",                  'i', ""     },
 	{0XE24220B5, &WrapI_II<sceNetUpnpInit>,          "sceNetUpnpInit",                  'i', "ii"   },
+	{0X1038E77A, &WrapI_U<sceNetUpnp_1038E77A>,      "sceNetUpnp_1038E77A",             'i', "x"    },
+	{0X8513C6D1, &WrapI_UUU<sceNetUpnp_8513C6D1>,    "sceNetUpnp_8513C6D1",             'i', "xxx"  },
+	{0XFDA78483, &WrapI_V<sceNetUpnp_FDA78483>,      "sceNetUpnp_FDA78483",             'i', ""     },
+	{0X74A51211, &WrapI_U<sceNetUpnp_74A51211>,      "sceNetUpnp_74A51211",             'i', "x"    },
 };
 
 const HLEFunction sceNetIfhandle[] = {
 	{0xC80181A2, &WrapI_UU<sceNetGetDropRate>,     "sceNetGetDropRate",                 'i', "pp" },
 	{0xFD8585E1, &WrapI_UU<sceNetSetDropRate>,     "sceNetSetDropRate",                 'i', "ii" },
+};
+
+const HLEFunction sceNetWispr[] = {
+	{0X19235F8C, &WrapI_U<sceNetWispr_19235F8C>,          "sceNetWispr_19235F8C",          'i', "x"     },
+	{0X757BDC9F, &WrapI_V<sceNetWispr_757BDC9F>,          "sceNetWispr_757BDC9F",          'i', ""      },
+	{0XBC05EC73, &WrapI_V<sceNetWispr_BC05EC73>,          "sceNetWispr_BC05EC73",          'i', ""      },
+	{0XBD745B6D, &WrapI_UUUUU<sceNetWispr_BD745B6D>,      "sceNetWispr_BD745B6D",          'i', "xxxxx" },
+};
+
+const HLEFunction sceBSMan[] = {
+	{0X93274AD7, &WrapI_V<sceBSMan_93274AD7>,             "sceBSMan_93274AD7",             'i', ""      },
+	{0XED295515, &WrapI_V<sceBSMan_ED295515>,             "sceBSMan_ED295515",             'i', ""      },
+};
+
+const HLEFunction vsh[] = {
+	{0XF9C0F933, &WrapI_U<vsh_F9C0F933>,                  "vsh_F9C0F933",                  'i', "x"     },
 };
 
 void Register_sceNet() {
@@ -2125,6 +2203,26 @@ void Register_sceNetUpnp() {
 
 void Register_sceNetIfhandle() {
 	RegisterHLEModule("sceNetIfhandle", ARRAY_SIZE(sceNetIfhandle), sceNetIfhandle);
+}
+
+void Register_sceNetApctl_lib2() {
+	RegisterHLEModule("sceNetApctl_lib2", ARRAY_SIZE(sceNetApctl), sceNetApctl);
+}
+
+void Register_sceNetApctl_internal_user() {
+	RegisterHLEModule("sceNetApctl_internal_user", ARRAY_SIZE(sceNetApctl), sceNetApctl);
+}
+
+void Register_sceNetWispr() {
+	RegisterHLEModule("sceNetWispr", ARRAY_SIZE(sceNetWispr), sceNetWispr);
+}
+
+void Register_sceBSMan() {
+	RegisterHLEModule("sceBSMan", ARRAY_SIZE(sceBSMan), sceBSMan);
+}
+
+void Register_vsh() {
+	RegisterHLEModule("vsh", ARRAY_SIZE(vsh), vsh);
 }
 
 // Just the one function. The rest of the library still resolves to flash0:/kd/idstorage.prx.

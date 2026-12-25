@@ -704,6 +704,10 @@ static const HLEFunction sceCtrl[] =
 	// LightMP3's support.prx imports.
 	{0X28E71A16, &WrapU_U<sceCtrlSetSamplingMode>,         "sceCtrlSetSamplingMode",           'x', "x" },
 	{0X6D74BF08, &WrapU_U<sceCtrlSetSamplingCycle>,        "sceCtrlSetSamplingCycle",          'x', "x" },
+	// Firmware 6.60 sceCtrl_driver NIDs.
+	{0X2BA616AF, &WrapI_UU<sceCtrlPeekBufferPositive>,      "sceCtrlPeekBufferPositive",        'i', "xx"},
+	{0XF6E94EA3, &WrapU_U<sceCtrlSetSamplingMode>,         "sceCtrlSetSamplingMode",           'x', "x" },
+	{0XF8EC18BD, &WrapI_U<sceCtrlGetSamplingMode>,         "sceCtrlGetSamplingMode",           'i', "x" },
 };
 
 void Register_sceCtrl()

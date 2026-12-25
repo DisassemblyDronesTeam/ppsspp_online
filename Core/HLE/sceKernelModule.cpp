@@ -151,6 +151,7 @@ static void UnexportVarSymbol(const VarSymbolExport &var);
 static void ImportFuncSymbol(const FuncSymbolImport &func, bool reimporting, const char *importingModule);
 static void ExportFuncSymbol(const FuncSymbolExport &func);
 static void UnexportFuncSymbol(const FuncSymbolExport &func);
+static bool LoadedModulesExportUtilityNetconf();
 
 // Custom-firmware "SystemControl" (SystemCtrlForKernel) start-module handler, registered by
 // Chinese-patch loaders (see sctrlHENSetStartModuleHandler below).
@@ -570,6 +571,8 @@ u32 KernelFindModuleImport(const char *moduleName, const char *libraryName, u32 
 // Set once we've seen a PSP_MODULE_VSH_MODE module load (i.e. we're booting the VSH rather
 // than a game), and reset on the next __KernelLoadExec. See ShouldHLEModuleForLoad below.
 static bool g_runningVSH = false;
+// Set while the firmware utility.prx is loaded with its Netconf exports routed to LLE.
+static bool g_lleUtilityFirmwareActive = false;
 // The NAND firmware's sceKernelDevkitVersion, while the XMB runs. 0 until asked for.
 static u32 g_vshDevkitVersion = 0;
 // What the XMB passed as vshmain args when it launched the running game, to hand back on exit.
@@ -675,7 +678,7 @@ std::vector<std::pair<u32, u32>> __KernelModuleCodeRanges() {
 }
 
 void __KernelModuleDoState(PointerWrap &p) {
-	auto s = p.Section("sceKernelModule", 1, 8);
+	auto s = p.Section("sceKernelModule", 1, 9);
 	if (!s)
 		return;
 
@@ -705,6 +708,12 @@ void __KernelModuleDoState(PointerWrap &p) {
 		Do(p, g_startModuleHandler);
 	} else if (p.mode == p.MODE_READ) {
 		g_startModuleHandler = 0;
+	}
+
+	if (s >= 9) {
+		Do(p, g_lleUtilityFirmwareActive);
+	} else if (p.mode == p.MODE_READ) {
+		g_lleUtilityFirmwareActive = LoadedModulesExportUtilityNetconf();
 	}
 
 	if (s >= 5) {
@@ -795,6 +804,7 @@ void __KernelModuleDoState(PointerWrap &p) {
 }
 
 void __KernelModuleShutdown() {
+	g_lleUtilityFirmwareActive = false;
 	loadedModules.clear();
 	g_pendingModuleLoads.clear();
 	g_vshModulesToStart.clear();
@@ -1003,8 +1013,55 @@ bool LLEUtilityEnabled() {
 	return g_Config.bLLEUtilityDialogs;
 }
 
+static bool UtilityFirmwareNetconfNid(u32 nid) {
+	switch (nid) {
+	case 0x4DB1E739:  // sceUtilityNetconfInitStart
+	case 0xF88155F6:  // sceUtilityNetconfShutdownStart
+	case 0x91E70E35:  // sceUtilityNetconfUpdate
+	case 0x6332AA39:  // sceUtilityNetconfGetStatus
+		return true;
+	default:
+		return false;
+	}
+}
+
+static bool ModuleExportsUtilityNetconf(const PSPModule *module) {
+	for (const FuncSymbolExport &func : module->exportedFuncs) {
+		if (!strncmp(func.moduleName, "sceUtility", KERNELOBJECT_MAX_NAME_LENGTH) && UtilityFirmwareNetconfNid(func.nid)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static bool LoadedModulesExportUtilityNetconf() {
+	u32 error;
+	for (SceUID moduleId : loadedModules) {
+		PSPModule *module = kernelObjects.Get<PSPModule>(moduleId, error);
+		if (module && ModuleExportsUtilityNetconf(module)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static bool ModuleImportsUtilityNetconf(const PSPModule *module) {
+	for (const FuncSymbolImport &func : module->importedFuncs) {
+		if (!strncmp(func.moduleName, "sceUtility", KERNELOBJECT_MAX_NAME_LENGTH) && UtilityFirmwareNetconfNid(func.nid)) {
+			return true;
+		}
+	}
+	return false;
+}
+
 static bool FuncIsLLEOverride(std::string_view module, u32 nid) {
-	if (!LLEUtilityEnabled() || module != "sceUtility") {
+	if (module != "sceUtility") {
+		return false;
+	}
+	if (g_lleUtilityFirmwareActive && UtilityFirmwareNetconfNid(nid)) {
+		return true;
+	}
+	if (!g_Config.bLLEUtilityDialogs || !g_lleUtilityFirmwareActive) {
 		return false;
 	}
 	switch (nid) {
@@ -1579,18 +1636,19 @@ static bool ShouldHLEModuleForLoad(std::string_view modname, bool *wasDisabledMa
 // with the VSH waiting for the last. Run side by side instead, vsh_module's start allocates its
 // 12MB of paf memory for game_plugin's icon surfaces before paf's start has set up the heap that
 // could hold it, and every game icon from 3.80 on comes out blank.
-static void LoadVshKernelModule(const char *path, bool inOrder) {
+static bool LoadVshKernelModule(const char *path, bool inOrder) {
 	std::string error_string;
 	SceUID moduleId = KernelLoadModule(path, &error_string);
 	if (moduleId < 0) {
 		WARN_LOG(Log::sceModule, "LoadVshKernelModules: failed to load %s: %s", path, error_string.c_str());
-		return;
+		return false;
 	}
 	if (inOrder) {
 		g_vshModulesToStart.push_back(moduleId);
 	} else if (__KernelStartModule(moduleId, 0, 0, 0, nullptr, nullptr) < 0) {
 		WARN_LOG(Log::sceModule, "LoadVshKernelModules: failed to start %s (uid=%d)", path, moduleId);
 	}
+	return true;
 }
 
 // Starts the next of the VSH's kernel modules, and has waitingThread (of waitingModule) wait for
@@ -1790,7 +1848,16 @@ static void LoadVshKernelModules() {
 			INFO_LOG(Log::sceModule, "LoadVshKernelModules: %s isn't in this firmware, skipping", resolved.c_str());
 			continue;
 		}
-		LoadVshKernelModule(resolved.c_str(), false);
+		const bool isUtility = equals(resolved, "flash0:/kd/utility.prx");
+		const bool wasActive = g_lleUtilityFirmwareActive;
+		if (isUtility) {
+			g_lleUtilityFirmwareActive = true;
+		}
+		const bool loaded = LoadVshKernelModule(resolved.c_str(), false);
+		if (isUtility && !loaded) {
+			g_lleUtilityFirmwareActive = wasActive;
+			KernelReimportLibrary("sceUtility");
+		}
 	}
 
 	// Firmwares up to about 4.05 keep scePaf's heap allocator in a module of its own, which paf
@@ -2872,6 +2939,7 @@ bool KernelModuleIsKernelMode(SceUID uid) {
 void __KernelLoadReset() {
 	// Wipe kernel here, loadexec should reset the entire system
 	g_runningVSH = false;
+	g_lleUtilityFirmwareActive = false;
 	if (__KernelIsRunning()) {
 		u32 error;
 		while (!loadedModules.empty()) {
@@ -2972,13 +3040,27 @@ static bool __KernelLoadExecFromPtr(MIPSState * mips, const u8 *data, size_t siz
 	if (module->nm.module_start_thread_stacksize != 0)
 		option.stacksize = module->nm.module_start_thread_stacksize;
 
-	if (!g_runningVSH && LLEUtilityEnabled()) {
-		std::string err;
-		SceUID utilId = KernelLoadModule("flash0:/kd/utility.prx", &err);
-		INFO_LOG(Log::sceModule, "LLE utility: load utility.prx = %08x %s", utilId, err.c_str());
-		if (utilId >= 0) {
-			int res = __KernelStartModule(utilId, 0, 0, 0, nullptr, nullptr);
-			INFO_LOG(Log::sceModule, "LLE utility: start = %08x", res);
+	if (!g_runningVSH && (LLEUtilityEnabled() || ModuleImportsUtilityNetconf(module))) {
+		const char *utilityPath = "flash0:/kd/utility.prx";
+		if (pspFileSystem.GetFileInfo(utilityPath).exists) {
+			g_lleUtilityFirmwareActive = true;
+			std::string err;
+			SceUID utilId = KernelLoadModule(utilityPath, &err);
+			INFO_LOG(Log::sceModule, "LLE utility: load utility.prx = %08x %s", utilId, err.c_str());
+			bool loaded = utilId >= 0;
+			if (loaded) {
+				int res = __KernelStartModule(utilId, 0, 0, 0, nullptr, nullptr);
+				INFO_LOG(Log::sceModule, "LLE utility: start = %08x", res);
+				loaded = res >= 0;
+			}
+			if (!loaded) {
+				g_lleUtilityFirmwareActive = false;
+				KernelReimportLibrary("sceUtility");
+			}
+		} else {
+			INFO_LOG(Log::sceModule, "LLE utility: %s isn't in this firmware, keeping HLE", utilityPath);
+			g_lleUtilityFirmwareActive = false;
+			KernelReimportLibrary("sceUtility");
 		}
 	}
 
@@ -4726,6 +4808,32 @@ static u32 sceKernelSearchModuleByName(const char *name) {
 	return hleLogWarning(Log::Loader, SCE_KERNEL_ERROR_UNKNOWN_MODULE, "module '%s' not found", name);
 }
 
+static int sceKernelLoadModuleToBlock(const char *path, u32 blockId, u32 separatedBlockIdPtr, u32 unknown2, u32 optionAddr) {
+	if (!path) {
+		return hleLogError(Log::Loader, SCE_KERNEL_ERROR_ILLEGAL_ADDR, "bad filename");
+	}
+	if (!KernelMemoryBlockExists((SceUID)blockId)) {
+		return hleLogWarning(Log::Loader, -1, "invalid memory block %08x", blockId);
+	}
+	const SceKernelLMOption *lmoption = nullptr;
+	if (optionAddr) {
+		if (!Memory::IsValidRange(optionAddr, sizeof(SceKernelLMOption))) {
+			return hleLogError(Log::Loader, SCE_KERNEL_ERROR_ILLEGAL_ADDR, "bad option pointer %08x", optionAddr);
+		}
+		lmoption = (const SceKernelLMOption *)Memory::GetPointerUnchecked(optionAddr);
+	}
+	if (separatedBlockIdPtr) {
+		if (!Memory::IsValidRange(separatedBlockIdPtr, 4)) {
+			return hleLogError(Log::Loader, SCE_KERNEL_ERROR_ILLEGAL_ADDR, "bad separated block pointer %08x", separatedBlockIdPtr);
+		}
+		Memory::WriteUnchecked_U32(blockId, separatedBlockIdPtr);
+	}
+	bool tryLoadExec = false;
+	u32 result = KernelLoadModuleFromFile(path, 0, lmoption, &tryLoadExec);
+	INFO_LOG(Log::Loader, "sceKernelLoadModuleToBlock(%s, %08x, %08x, %08x, %08x) = %08x", path, blockId, separatedBlockIdPtr, unknown2, optionAddr, result);
+	return (int)result;
+}
+
 const HLEFunction ModuleMgrForUser[] = {
 	{0X977DE386, &WrapU_CUU<sceKernelLoadModule>,                       "sceKernelLoadModule",                     'x', "sxx"    },
 	{0XB7F46618, &WrapU_UUU<sceKernelLoadModuleByID>,                   "sceKernelLoadModuleByID",                 'x', "xxx"    },
@@ -4775,6 +4883,7 @@ const HLEFunction ModuleMgrForKernel[] = {
 	{0x3FF74DF1, &WrapU_UUUUU<sceKernelStartModule>,                    "sceKernelStartModule",                    'v', "xxxxx", HLE_NOT_IN_INTERRUPT | HLE_NOT_DISPATCH_SUSPENDED | HLE_KERNEL_SYSCALL },
 	{0x387E3CA9, &WrapU_U<sceKernelUnloadModule>,                       "sceKernelUnloadModule",                   'x', "x" ,    HLE_KERNEL_SYSCALL },
 	{0xE5D6087B, &WrapU_UUUUU<sceKernelStopModule>,                     "sceKernelStopModule",                     'x', "xxxxx", HLE_KERNEL_SYSCALL | HLE_NOT_IN_INTERRUPT | HLE_NOT_DISPATCH_SUSPENDED },
+	{0xD4EE2D26, &WrapI_CUUUU<sceKernelLoadModuleToBlock>,              "sceKernelLoadModuleToBlock",              'i', "sxxxx", HLE_KERNEL_SYSCALL },
 };
 
 void Register_ModuleMgrForUser() {
