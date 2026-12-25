@@ -1743,7 +1743,18 @@ static int sceNetInetConnect(int socket, u32 sockAddrPtr, int sockAddrLen) {
 			// A failed connect throws away the TCP state (pspautotests net/inet/errors).
 			inetSock->tcpClosed = true;
 		}
-		int pspErrno = UpdateErrnoFromHost(__KernelGetCurThread(), hostErrno, __FUNCTION__);
+		int pspErrno;
+#ifdef _WIN32
+		// Winsock reports an asynchronous connect as WSAEWOULDBLOCK. libhttp.prx
+		// waits for the socket only when sceNetInetGetErrno reports EINPROGRESS.
+		if (hostErrno == WSAEWOULDBLOCK || hostErrno == WSAEINPROGRESS) {
+			pspErrno = ERROR_INET_EINPROGRESS;
+			SetInetErrno(pspErrno, __FUNCTION__);
+		} else
+#endif
+		{
+			pspErrno = UpdateErrnoFromHost(__KernelGetCurThread(), hostErrno, __FUNCTION__);
+		}
 		if (connectInProgress(hostErrno))
 			retval = hleLogDebug(Log::sceNet, retval, "errno = %s Address = %s, Port = %d", convertInetErrno2str(pspErrno), ip2str(saddr.in.sin_addr).c_str(), ntohs(saddr.in.sin_port));
 		else

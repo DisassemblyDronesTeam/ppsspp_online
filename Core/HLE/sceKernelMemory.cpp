@@ -66,6 +66,8 @@ static TlsplMap tlsplThreadEndChecks;
 int flags_ = 0;
 int sdkVersion_;
 int compilerVersion_;
+static constexpr char defaultSysMemVshString[9] = "invalid";
+static char sysMemVshString[sizeof(defaultSysMemVshString)];
 
 u32 FPL::GetMissingErrorCode() {
 	return SCE_KERNEL_ERROR_UNKNOWN_FPLID;
@@ -341,6 +343,7 @@ void __KernelMemoryInit()
 	flags_ = 0;
 	sdkVersion_ = 0;
 	compilerVersion_ = 0;
+	memcpy(sysMemVshString, defaultSysMemVshString, sizeof(sysMemVshString));
 	memset(tlsplUsedIndexes, 0, sizeof(tlsplUsedIndexes));
 
 	__KernelListenThreadEnd(&__KernelTlsplThreadEnd);
@@ -357,7 +360,7 @@ void __KernelMemoryInit()
 
 void __KernelMemoryDoState(PointerWrap &p)
 {
-	auto s = p.Section("sceKernelMemory", 1, 5);
+	auto s = p.Section("sceKernelMemory", 1, 6);
 	if (!s)
 		return;
 
@@ -387,6 +390,11 @@ void __KernelMemoryDoState(PointerWrap &p)
 	}
 
 	MemBlockInfoDoState(p);
+	if (s >= 6) {
+		DoArray(p, sysMemVshString, ARRAY_SIZE(sysMemVshString));
+	} else if (p.mode == p.MODE_READ) {
+		memcpy(sysMemVshString, defaultSysMemVshString, sizeof(sysMemVshString));
+	}
 }
 
 void __KernelMemoryShutdown()
@@ -858,6 +866,57 @@ public:
 	char name[32];
 };
 
+
+static int sceKernelQueryMemoryInfo(u32 address, u32 partitionPtr, u32 blockPtr) {
+	const bool kernelMode = __KernelCurThreadIsKernelMode();
+	if (!kernelMode && ((address | partitionPtr | blockPtr) & 0x80000000)) {
+		return hleLogError(Log::sceKernel, SCE_KERNEL_ERROR_ILLEGAL_PERM);
+	}
+	if ((partitionPtr && !Memory::IsValidRange(partitionPtr, 4)) || (blockPtr && !Memory::IsValidRange(blockPtr, 4))) {
+		return hleLogError(Log::sceKernel, SCE_KERNEL_ERROR_ILLEGAL_ADDR);
+	}
+
+	// sysmem.prx 6.61 masks aliases for partition lookup. Its block lookup uses the original address.
+	const u32 physical = address & 0x1FFFFFFF;
+	if (physical < PSP_GetKernelMemoryBase() || physical >= PSP_GetUserPartitionEnd()) {
+		return hleLogError(Log::sceKernel, SCE_KERNEL_ERROR_ILLEGAL_ADDR);
+	}
+	BlockAllocator *allocator = BlockAllocatorFromAddr(physical);
+	int partition = BlockAllocatorToID(allocator);
+	if (partition == KERNEL_PARTITION_ID && physical >= 0x08300000) {
+		partition = 4;
+	}
+
+	if (blockPtr) {
+		if (address != physical) {
+			return hleLogError(Log::sceKernel, SCE_KERNEL_ERROR_UNKNOWN_UID);
+		}
+		const u32 blockStart = allocator->GetBlockStartFromAddress(address);
+		SceUID uid = -1;
+		kernelObjects.Iterate<PartitionMemoryBlock>([&](SceUID id, PartitionMemoryBlock *block) {
+			if (block->IsValid() && block->alloc == allocator && block->address == blockStart) {
+				uid = id;
+				return false;
+			}
+			return true;
+		});
+		if (uid < 0) {
+			// Executable and module allocations are visible to the allocator but don't expose a user UID.
+			if (partition == USER_PARTITION_ID && blockStart != (u32)-1 && !allocator->IsBlockFree(address)) {
+				return hleLogError(Log::sceKernel, SCE_KERNEL_ERROR_ILLEGAL_PERM);
+			}
+			return hleLogError(Log::sceKernel, SCE_KERNEL_ERROR_UNKNOWN_UID);
+		}
+		if (!kernelMode && partition == KERNEL_PARTITION_ID) {
+			return hleLogError(Log::sceKernel, SCE_KERNEL_ERROR_ILLEGAL_PERM);
+		}
+		Memory::WriteUnchecked_U32(uid, blockPtr);
+	}
+	if (partitionPtr) {
+		Memory::WriteUnchecked_U32(partition, partitionPtr);
+	}
+	return hleLogDebug(Log::sceKernel, 0, "partition: %d", partition);
+}
 
 static u32 sceKernelMaxFreeMemSize()
 {
@@ -1660,10 +1719,30 @@ static u32 sceKernelTotalMemSize() {
 	return hleLogDebug(Log::sceKernel, userMemory.GetRangeSize());
 }
 
-static u32 SysMemUserForUser_945E45DA() {
-	// Called by Evangelion Jo and expected return 0 here.
-	ERROR_LOG_REPORT_ONCE(SysMemUserForUser945E45DA, Log::sceKernel, "UNIMPL SysMemUserForUser_945E45DA()");
-	return hleNoLog(0);
+// sysmem.prx 6.61: the setter copies up to eight bytes; both getters append a NUL.
+int SysMemForKernel_A03CB480(u32 addr) {
+	char value[sizeof(sysMemVshString)]{};
+	const u32 readable = Memory::ClampValidSizeAt(addr, sizeof(value) - 1);
+	for (u32 i = 0; i < sizeof(value) - 1; ++i) {
+		if (i >= readable) {
+			return hleLogError(Log::sceKernel, SCE_KERNEL_ERROR_ILLEGAL_ADDR);
+		}
+		value[i] = Memory::ReadUnchecked_U8(addr + i);
+		if (value[i] == '\0') {
+			break;
+		}
+	}
+	memcpy(sysMemVshString, value, sizeof(value));
+	return hleLogDebug(Log::sceKernel, 0);
+}
+
+int SysMemForKernel_7FF2F35A(u32 addr) {
+	if (!Memory::IsValidRange(addr, sizeof(sysMemVshString))) {
+		return hleLogError(Log::sceKernel, SCE_KERNEL_ERROR_ILLEGAL_ADDR);
+	}
+	Memory::MemcpyUnchecked(addr, sysMemVshString, sizeof(sysMemVshString));
+	NotifyMemInfo(MemBlockFlags::WRITE, addr, sizeof(sysMemVshString), "SysMemVshString");
+	return hleLogDebug(Log::sceKernel, 0);
 }
 
 enum
@@ -2170,9 +2249,9 @@ const HLEFunction SysMemUserForUser[] = {
 	{0X1B4217BC, &WrapI_I<sceKernelSetCompiledSdkVersion603_605>, "sceKernelSetCompiledSdkVersion603_605", 'i', "i"    },
 	{0X358CA1BB, &WrapI_I<sceKernelSetCompiledSdkVersion606>,     "sceKernelSetCompiledSdkVersion606",     'i', "i"    },
 	{0XFC114573, &WrapI_V<sceKernelGetCompiledSdkVersion>,        "sceKernelGetCompiledSdkVersion",        'i', ""     },
-	{0X2A3E5280, nullptr,                                         "sceKernelQueryMemoryInfo",              '?', ""     },
+	{0X2A3E5280, &WrapI_UUU<sceKernelQueryMemoryInfo>,             "sceKernelQueryMemoryInfo",              'i', "xxx"  },
 	{0XACBD88CA, &WrapU_V<sceKernelTotalMemSize>,                 "sceKernelTotalMemSize",                 'x', ""     },
-	{0X945E45DA, &WrapU_V<SysMemUserForUser_945E45DA>,            "SysMemUserForUser_945E45DA",            'x', ""     },
+	{0X945E45DA, &WrapI_U<SysMemForKernel_7FF2F35A>,              "SysMemUserForUser_945E45DA",            'i', "x"    },
 	{0XA6848DF8, nullptr,                                         "sceKernelSetUsersystemLibWork",         '?', ""     },
 	{0X6231A71D, nullptr,                                         "sceKernelSetPTRIG",                     '?', ""     },
 	{0X39F49610, nullptr,                                         "sceKernelGetPTRIG",                     '?', ""     },

@@ -306,6 +306,8 @@ const HLEFunction SysMemForKernel[] = {
 	{ 0x310802A9, &WrapI_U<SysMemForKernel_310802A9>,              "SysMemForKernel_310802A9",           'i', "x",     HLE_KERNEL_SYSCALL },
 	{ 0xEF29061C, &WrapU_V<sceKernelGetGameInfo>,                  "sceKernelGetGameInfo",               'x', "",      HLE_KERNEL_SYSCALL },
 	{ 0x22A114DC, &WrapU_UUU<sceKernelMemset32>,                   "sceKernelMemset32",                  'x', "xxx",   HLE_KERNEL_SYSCALL },
+	{ 0xA03CB480, &WrapI_U<SysMemForKernel_A03CB480>,             "SysMemForKernel_A03CB480",            'i', "x",     HLE_KERNEL_SYSCALL },
+	{ 0x7FF2F35A, &WrapI_U<SysMemForKernel_7FF2F35A>,             "SysMemForKernel_7FF2F35A",            'i', "x",     HLE_KERNEL_SYSCALL },
 };
 
 void Register_SysMemForKernel() {

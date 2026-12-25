@@ -1219,7 +1219,7 @@ const HLEFunction UtilsForKernel[] = {
 	{0X9E5C5086, nullptr,                                            "sceKernelUtilsMd5BlockInit",                '?', ""        },
 	{0X61E1E525, nullptr,                                            "sceKernelUtilsMd5BlockUpdate",              '?', ""        },
 	{0XB8D24E78, nullptr,                                            "sceKernelUtilsMd5BlockResult",              '?', ""        },
-	{0XC8186A58, nullptr,                                            "sceKernelUtilsMd5Digest",                   '?', ""        },
+	{0XC8186A58, &WrapI_UIU<sceKernelUtilsMd5Digest>,                "sceKernelUtilsMd5Digest",                   'i', "xix"     },
 	{0X6C6887EE, nullptr,                                            "UtilsForKernel_6C6887EE",                   '?', ""        },
 	{0X91E4F6A7, nullptr,                                            "sceKernelLibcClock",                        '?', ""        },
 	{0X27CC57F0, nullptr,                                            "sceKernelLibcTime",                         '?', ""        },

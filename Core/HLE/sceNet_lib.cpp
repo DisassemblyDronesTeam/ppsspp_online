@@ -23,6 +23,7 @@
 #include "Core/Core.h"
 
 #include <cstring>
+#include <string>
 
 
 // This is one of the firmware modules (pspnet.prx), the official PSP games can't call these funcs
@@ -122,6 +123,79 @@ s32 sceNetMemcmp(u32 lhsPtr, u32 rhsPtr, u32 count) {
 	return hleLogDebug(Log::sceNet, res);
 }
 
+static int sceNetSprintf(MIPSState *mips, u32 dst, u32 fmt) {
+	std::string result;
+	if (!HLEFormatPrintf(mips, fmt, 2, &result)) {
+		return hleLogError(Log::sceNet, -1, "invalid format or arguments");
+	}
+	const size_t size = result.size() + 1;
+	if (size > Memory::MaxSizeAtAddress(dst)) {
+		return hleLogError(Log::sceNet, -1, "invalid output buffer");
+	}
+	memcpy(Memory::GetPointerWriteUnchecked(dst), result.c_str(), size);
+	return hleLogDebug(Log::sceNet, (int)result.size());
+}
+
+static int sceNetTolower(int ch) {
+	ch = (s8)ch;
+	return ch >= 'A' && ch <= 'Z' ? ch + ('a' - 'A') : ch;
+}
+
+static int sceNetToupper(int ch) {
+	ch = (s8)ch;
+	return ch >= 'a' && ch <= 'z' ? ch - ('a' - 'A') : ch;
+}
+
+// pspnet.prx 6.61 exposes the ASCII classification bits used by libhttp.prx.
+static int sceNetCtype(int ch) {
+	if (ch == ' ') {
+		return 0x18;
+	}
+	if (ch >= '\t' && ch <= '\r') {
+		return 0x08;
+	}
+	if (ch >= '0' && ch <= '9') {
+		return 0x04;
+	}
+	if (ch >= 'A' && ch <= 'Z') {
+		return ch <= 'F' ? 0x41 : 0x01;
+	}
+	if (ch >= 'a' && ch <= 'z') {
+		return ch <= 'f' ? 0x42 : 0x02;
+	}
+	if (ch >= '!' && ch <= '~') {
+		return 0x10;
+	}
+	return ch >= 0 && ch <= 0x7F ? 0x20 : 0;
+}
+
+static int sceNetStrncasecmp(const char *lhs, const char *rhs, u32 count) {
+	return hleLogDebug(Log::sceNet, strncasecmp(lhs, rhs, count));
+}
+
+static u32 sceNetStrrchr(u32 str, int ch) {
+	if (!Memory::IsValidNullTerminatedString(str)) {
+		return hleLogError(Log::sceNet, 0, "invalid string");
+	}
+	const char *start = Memory::GetCharPointerUnchecked(str);
+	const char *match = std::strrchr(start, ch);
+	return hleLogDebug(Log::sceNet, match ? str + (u32)(match - start) : 0);
+}
+
+static u32 sceNetStrcat(u32 dst, u32 src) {
+	if (!Memory::IsValidNullTerminatedString(dst) || !Memory::IsValidNullTerminatedString(src)) {
+		return hleLogError(Log::sceNet, 0, "invalid string");
+	}
+	const char *source = Memory::GetCharPointerUnchecked(src);
+	const size_t dstLen = strlen(Memory::GetCharPointerUnchecked(dst));
+	const size_t srcSize = strlen(source) + 1;
+	if (dstLen + srcSize > Memory::MaxSizeAtAddress(dst)) {
+		return hleLogError(Log::sceNet, 0, "invalid output buffer");
+	}
+	memmove(Memory::GetPointerWriteUnchecked(dst) + dstLen, source, srcSize);
+	return hleLogDebug(Log::sceNet, dst);
+}
+
 
 const HLEFunction sceNet_lib[] = {
 	{0X1858883D, nullptr,                        "sceNetRand",                  'i', ""       },
@@ -133,9 +207,15 @@ const HLEFunction sceNet_lib[] = {
 	{0XA0F16ABD, &WrapI_CC<sceNetStrcmp>,        "sceNetStrcmp",                'i', "ss"     },
 	{0XB5CE388A, &WrapU_VCU<sceNetStrncpy>,      "sceNetStrncpy",               'i', "xsx"    },
 	{0XBCBE14CF, &WrapU_VI<sceNetStrchr>,        "sceNetStrchr",                'i', "si"     },
-	{0XCF705E46, nullptr,                        "sceNetSprintf",               'i', ""       },
+	{0XCF705E46, &WrapI_UU<sceNetSprintf>,       "sceNetSprintf",               'i', "xx"     },
 	{0XD8722983, &WrapU_C<sceNetStrlen>,         "sceNetStrlen",                'i', "s"      },
 	{0XE0A81C7C, &WrapI_UUU<sceNetMemcmp>,       "sceNetMemcmp",                'i', "xxx"    },
+	{0X5705F6F9, &WrapU_UU<sceNetStrcat>,        "sceNetStrcat",                'x', "xs"     },
+	{0X750F705D, &WrapI_I<sceNetCtype>,         "sceNet_lib_750F705D",         'i', "i"      },
+	{0X96EF9DA1, &WrapI_I<sceNetTolower>,       "sceNetTolower",               'i', "i"      },
+	{0XB9085A96, &WrapI_CCU<sceNetStrncasecmp>, "sceNetStrncasecmp",           'i', "ssx"    },
+	{0XC13C9307, &WrapI_I<sceNetToupper>,       "sceNetToupper",               'i', "i"      },
+	{0XF48963C6, &WrapU_UI<sceNetStrrchr>,      "sceNetStrrchr",               'x', "xi"     },
 };
 
 
