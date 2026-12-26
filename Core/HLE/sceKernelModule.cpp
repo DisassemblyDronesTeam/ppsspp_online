@@ -151,7 +151,7 @@ static void UnexportVarSymbol(const VarSymbolExport &var);
 static void ImportFuncSymbol(const FuncSymbolImport &func, bool reimporting, const char *importingModule);
 static void ExportFuncSymbol(const FuncSymbolExport &func);
 static void UnexportFuncSymbol(const FuncSymbolExport &func);
-static bool LoadedModulesExportUtilityNetconf();
+static bool LoadedModulesExportUtilityFirmware();
 static bool LoadedModulesExportImpose();
 
 // Custom-firmware "SystemControl" (SystemCtrlForKernel) start-module handler, registered by
@@ -572,7 +572,7 @@ u32 KernelFindModuleImport(const char *moduleName, const char *libraryName, u32 
 // Set once we've seen a PSP_MODULE_VSH_MODE module load (i.e. we're booting the VSH rather
 // than a game), and reset on the next __KernelLoadExec. See ShouldHLEModuleForLoad below.
 static bool g_runningVSH = false;
-// Set while the firmware utility.prx is loaded with its Netconf exports routed to LLE.
+// Set while the firmware utility.prx is loaded with its Netconf/Savedata exports routed to LLE.
 static bool g_lleUtilityFirmwareActive = false;
 // Set while the firmware impose_*.prx is loaded with its sceImpose exports routed to LLE.
 static bool g_lleImposeFirmwareActive = false;
@@ -716,7 +716,7 @@ void __KernelModuleDoState(PointerWrap &p) {
 	if (s >= 9) {
 		Do(p, g_lleUtilityFirmwareActive);
 	} else if (p.mode == p.MODE_READ) {
-		g_lleUtilityFirmwareActive = LoadedModulesExportUtilityNetconf();
+		g_lleUtilityFirmwareActive = LoadedModulesExportUtilityFirmware();
 	}
 
 	if (s >= 10) {
@@ -1023,41 +1023,49 @@ bool LLEUtilityEnabled() {
 	return g_Config.bLLEUtilityDialogs;
 }
 
-static bool UtilityFirmwareNetconfNid(u32 nid) {
+static bool UtilityFirmwareNid(u32 nid) {
 	switch (nid) {
 	case 0x4DB1E739:  // sceUtilityNetconfInitStart
 	case 0xF88155F6:  // sceUtilityNetconfShutdownStart
 	case 0x91E70E35:  // sceUtilityNetconfUpdate
 	case 0x6332AA39:  // sceUtilityNetconfGetStatus
+	case 0x50C4CD57:  // sceUtilitySavedataInitStart
+	case 0x9790B33C:  // sceUtilitySavedataShutdownStart
+	case 0xD4B95FFB:  // sceUtilitySavedataUpdate
+	case 0x8874DBE0:  // sceUtilitySavedataGetStatus
+	case 0x2995D020:  // sceUtilitySavedataErrInitStart
+	case 0xB62A4061:  // sceUtilitySavedataErrShutdownStart
+	case 0xED0FAD38:  // sceUtilitySavedataErrUpdate
+	case 0x88BC7406:  // sceUtilitySavedataErrGetStatus
 		return true;
 	default:
 		return false;
 	}
 }
 
-static bool ModuleExportsUtilityNetconf(const PSPModule *module) {
+static bool ModuleExportsUtilityFirmware(const PSPModule *module) {
 	for (const FuncSymbolExport &func : module->exportedFuncs) {
-		if (!strncmp(func.moduleName, "sceUtility", KERNELOBJECT_MAX_NAME_LENGTH) && UtilityFirmwareNetconfNid(func.nid)) {
+		if (!strncmp(func.moduleName, "sceUtility", KERNELOBJECT_MAX_NAME_LENGTH) && UtilityFirmwareNid(func.nid)) {
 			return true;
 		}
 	}
 	return false;
 }
 
-static bool LoadedModulesExportUtilityNetconf() {
+static bool LoadedModulesExportUtilityFirmware() {
 	u32 error;
 	for (SceUID moduleId : loadedModules) {
 		PSPModule *module = kernelObjects.Get<PSPModule>(moduleId, error);
-		if (module && ModuleExportsUtilityNetconf(module)) {
+		if (module && ModuleExportsUtilityFirmware(module)) {
 			return true;
 		}
 	}
 	return false;
 }
 
-static bool ModuleImportsUtilityNetconf(const PSPModule *module) {
+static bool ModuleImportsUtilityFirmware(const PSPModule *module) {
 	for (const FuncSymbolImport &func : module->importedFuncs) {
-		if (!strncmp(func.moduleName, "sceUtility", KERNELOBJECT_MAX_NAME_LENGTH) && UtilityFirmwareNetconfNid(func.nid)) {
+		if (!strncmp(func.moduleName, "sceUtility", KERNELOBJECT_MAX_NAME_LENGTH) && UtilityFirmwareNid(func.nid)) {
 			return true;
 		}
 	}
@@ -1100,10 +1108,6 @@ static bool LoadedModulesExportImposeNid(std::string_view libraryName, u32 nid) 
 	return false;
 }
 
-bool __KernelImposeFirmwareActive() {
-	return g_lleImposeFirmwareActive && LoadedModulesExportImpose();
-}
-
 static bool FuncIsLLEOverride(std::string_view module, u32 nid) {
 	if (g_lleImposeFirmwareActive && (module == "sceImpose" || module == "sceImpose_driver") && LoadedModulesExportImposeNid(module, nid)) {
 		return true;
@@ -1111,7 +1115,7 @@ static bool FuncIsLLEOverride(std::string_view module, u32 nid) {
 	if (module != "sceUtility") {
 		return false;
 	}
-	if (g_lleUtilityFirmwareActive && UtilityFirmwareNetconfNid(nid)) {
+	if (g_lleUtilityFirmwareActive && UtilityFirmwareNid(nid)) {
 		return true;
 	}
 	if (!g_Config.bLLEUtilityDialogs || !g_lleUtilityFirmwareActive) {
@@ -3106,7 +3110,7 @@ static bool __KernelLoadExecFromPtr(MIPSState * mips, const u8 *data, size_t siz
 	if (module->nm.module_start_thread_stacksize != 0)
 		option.stacksize = module->nm.module_start_thread_stacksize;
 
-	if (!g_runningVSH && (LLEUtilityEnabled() || ModuleImportsUtilityNetconf(module))) {
+	if (!g_runningVSH && (LLEUtilityEnabled() || ModuleImportsUtilityFirmware(module))) {
 		const char *utilityPath = "flash0:/kd/utility.prx";
 		if (pspFileSystem.GetFileInfo(utilityPath).exists) {
 			g_lleUtilityFirmwareActive = true;
