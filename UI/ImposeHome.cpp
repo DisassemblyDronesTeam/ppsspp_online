@@ -689,15 +689,8 @@ void ImposeHomeScreen::FinishQuit() {
 }
 
 ImposeHomeScreen::Action ImposeHomeScreen::Update(bool running, bool onTop) {
-	if (__KernelImposeFirmwareActive()) {
-		// The firmware's impose_*.prx handles HOME and the volume keys now, and gets the real
-		// input instead of us. Keep our fallback out of its way.
-		Close();
-		lastButtons_ = 0;
-		volumeBarUntil_ = -1.0;
-		exitDeadline_ = -1.0;
-		return Action::NONE;
-	}
+	// The firmware's impose_*.prx never presents its HOME overlay through our display driver,
+	// so keep handling HOME and the volume keys here even when it is loaded.
 	// A quit chosen since the last update.
 	if (pendingAction_ != Action::NONE) {
 		return TakeAction();
@@ -774,9 +767,6 @@ ImposeHomeScreen::Action ImposeHomeScreen::TakeAction() {
 }
 
 bool ImposeHomeScreen::IsVisible() const {
-	if (__KernelImposeFirmwareActive()) {
-		return false;
-	}
 	return IsOpen() || time_now_d() < volumeBarUntil_;
 }
 
