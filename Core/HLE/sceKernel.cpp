@@ -1114,6 +1114,9 @@ static int sceKernelLoadExecBufferVSHUsbWlan(MIPSState *mips, int bufferSize, u3
 	return hleLogInfo(Log::sceKernel, 0);
 }
 
+static int sceKernelCheckExitCallback();
+static int sceKernelInvokeExitCallback();
+
 const HLEFunction LoadExecForKernel[] = {
 	{0x4AC57943, &WrapI_I<sceKernelRegisterExitCallback>,            "sceKernelRegisterExitCallback",             'i', "i",      HLE_KERNEL_SYSCALL },
 	{0XA3D5E142, &WrapI_U<sceKernelExitVSH>,                         "sceKernelExitVSHVSH",                       'i', "x",      HLE_KERNEL_SYSCALL },
